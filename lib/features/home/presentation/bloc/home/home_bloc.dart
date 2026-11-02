@@ -28,22 +28,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       bool isLocalEmpty = await db.isEmptySalesTransactions();
 
       if (!isLocalEmpty && event.forceRefresh == false) {
-        final tranCreditDetails = await db.getCashCreditDetails();
-        final tranCashSummary = await db.getCashSummary();
-        final tranCreditSummary = await db.getCreditSummary();
-        final tranProductStocks = await db.getProductStocks();
-        final tranSalesSummary = await db.getSalesSummary();
-        final tranTransactions = await db.getTransactions();
-
-        var dashBoardDt = MobileAppSalesDashBoardHome(
-            mobileAppStockBalanceVans: tranProductStocks,
-            mobileAppSales: tranSalesSummary,
-            mobileAppSalesCash: tranCashSummary,
-            mobileAppSalesCredit: tranCreditSummary,
-            mobileAppSalesDashBoard: tranTransactions,
-            salesInvoiceCollectionCreditCashCustomerImports: tranCreditDetails);
-
-        _mobileAppSalesDashBoardHome = dashBoardDt;
+        _mobileAppSalesDashBoardHome = await _loadCachedHomeData(db);
         emit(HomeStateLoaded(homeData: _mobileAppSalesDashBoardHome));
         return;
       } else {
@@ -83,7 +68,26 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         }
       }
     } catch (ex) {
-      emit(HomeStateError(message: ex.toString()));
+      final db = LocalDbHelper();
+      if (!await db.isEmptySalesTransactions()) {
+        _mobileAppSalesDashBoardHome = await _loadCachedHomeData(db);
+        emit(HomeStateLoaded(homeData: _mobileAppSalesDashBoardHome));
+      } else {
+        emit(HomeStateError(message: ex.toString()));
+      }
     }
+  }
+
+  Future<MobileAppSalesDashBoardHome> _loadCachedHomeData(
+      LocalDbHelper db) async {
+    return MobileAppSalesDashBoardHome(
+      mobileAppStockBalanceVans: await db.getProductStocks(),
+      mobileAppSales: await db.getSalesSummary(),
+      mobileAppSalesCash: await db.getCashSummary(),
+      mobileAppSalesCredit: await db.getCreditSummary(),
+      mobileAppSalesDashBoard: await db.getTransactions(),
+      salesInvoiceCollectionCreditCashCustomerImports:
+          await db.getCashCreditDetails(),
+    );
   }
 }

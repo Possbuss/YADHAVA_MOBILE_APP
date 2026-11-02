@@ -49,6 +49,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   String userName = "";
+  String companyName = '';
   int vehicleId = 0;
   int companyId = 0;
   int driverId = 0;
@@ -71,7 +72,11 @@ class _HomeScreenState extends State<HomeScreen> {
         await _loadStoredProfile();
         if (!mounted) return;
 
-        context.read<HomeBloc>().add(HomeGetEvent(formattedDate));
+        // Dashboard figures must be read from the server when the home page
+        // opens.  Otherwise an earlier zero-value local cache wins forever.
+        context
+            .read<HomeBloc>()
+            .add(HomeGetEvent(formattedDate, forceRefresh: true));
         context.read<LastInvoiceBloc>().add(FetchLastInvoice(0));
         context.read<AddItemBloc>().add(FetchProductMaster());
 
@@ -106,6 +111,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) {
       return false;
     }
+    final companies = await LocalDbHelper().getAllCompany();
+    final selectedCompany = companies.where((company) => company.companyId == response.companyId);
     setState(() {
       userName = response.employeeName.trim().isNotEmpty
           ? response.employeeName
@@ -114,6 +121,9 @@ class _HomeScreenState extends State<HomeScreen> {
       driverId = response.driverId;
       companyId = response.companyId;
       routeId = response.routeId;
+      companyName = selectedCompany.isNotEmpty
+          ? selectedCompany.first.companyName
+          : 'Company';
     });
 
     return true;
@@ -248,6 +258,7 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Scaffold(
         appBar: HomeAppBar(
           userName: userName,
+          companyName: companyName,
         ),
         drawer: Drawer(
           backgroundColor: Colour.pContainerBlack,

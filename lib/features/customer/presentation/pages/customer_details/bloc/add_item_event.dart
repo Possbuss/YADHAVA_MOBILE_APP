@@ -7,10 +7,18 @@ sealed class AddItemEvent extends Equatable {
   List<Object> get props => [];
 }
 
-final class FetchProductMaster extends AddItemEvent {}
+/// Refreshes the local catalogue from the server.  A normal launch honours the
+/// daily cache policy; login/manual sync must always request the current list.
+final class FetchProductMaster extends AddItemEvent {
+  final bool forceRefresh;
+
+  const FetchProductMaster({this.forceRefresh = false});
+
+  @override
+  List<Object> get props => [forceRefresh];
+}
 
 final class FetchItems extends AddItemEvent {}
-
 
 final class SubmitAddItem extends AddItemEvent {
   final ProductMaster item;
@@ -21,7 +29,6 @@ final class SubmitAddItem extends AddItemEvent {
   @override
   List<Object> get props => [item];
 }
-
 
 class RemoveItem extends AddItemEvent {
   final ProductMaster items;
@@ -78,3 +85,7 @@ class UpdateItem extends AddItemEvent {
 class RemoveAllItem extends AddItemEvent {}
 
 class SyncInvoices extends AddItemEvent {}
+
+/// Raised after a locally-created invoice reaches the server in the background.
+/// Widgets listening to [SalesInvoicesSynced] can then refresh their totals.
+class LocalInvoiceSynced extends AddItemEvent {}

@@ -1,9 +1,15 @@
 class ApiConstants {
   ///login section
-  static const String baseUrl = "http://10.0.2.2:5274/yadhava/api/";
-  static const String baseUrl2 = "http://www.posbuss.com:98/yadhava/api/";
-  static const String baseUrl1 = "https://www.posbuss.com:439/yadhava/api/";
-  static const String companyGetAll = "Company/GetCompanyAll";
+  // Android emulator alias for the development machine's localhost.
+  static const String baseUrl1 = "http://10.0.2.2:5274/yadhava/api/";
+ 
+  static const String productionBaseUrl =
+      "https://www.posbuss.com:96/yadhava/api/";
+
+  static const String baseUrl = baseUrl1;
+
+  static const String baseUrlY = "https://www.posbuss.com:439/yadhava/api/";
+  static const String companyGetAll = "Company/GetMobileAppCompanies";
   static const String getRoute = "MobileAppLogin/GetMobileAppGetRoutes?";
   static const String getVehicle = "MobileAppLogin/GetMobileAppGetVehicles?";
   static const String login = "MobileAppLogin/MobileAppLogin";

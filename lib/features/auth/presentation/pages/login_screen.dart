@@ -8,9 +8,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/constants/color.dart';
 import '../../../home/presentation/pages/home_page.dart';
+import '../../../home/presentation/bloc/home/home_bloc.dart';
+import '../../../customer/presentation/pages/customer_details/bloc/add_item_bloc.dart';
+import 'package:intl/intl.dart';
+import '../../../splash/data/getall_company_model.dart';
+import '../../../splash/domain/repository.dart';
 // import '../../../home/presentation/pages/home_screen.dart';
 
-import '../../../splash/data/getall_company_model.dart';
 import '../../domain/login_repo.dart';
 import '../bloc/login_bloc/login_bloc.dart';
 import '../widgets/login_button.dart';
@@ -26,19 +30,57 @@ class _LoginScreenState extends State<LoginScreen> {
   String? selectedRoute;
   String? selectedVehicle;
   String deviceId = "Fetching...";
+  List<GetAllCompanyModel> _companies = const [];
+  int? _selectedCompanyId;
   TextEditingController usernameController = TextEditingController();
   TextEditingController passwordController = TextEditingController();
   final GetLoginRepo loginRepo = GetLoginRepo();
   @override
   void initState() {
-
     super.initState();
     getDeviceId();
+    _loadCompanies();
 
     //context.read<VehicleBloc>().add(GetVehicleList());
     //context.read<RouteBloc>().add(GetRouteEvent());
     //  GetAllCompanyModel? companyModel= companyListRepo.getCompanyListRepo() as GetAllCompanyModel?;
     // token=companyModel!.companyId;
+  }
+
+  Future<void> _loadCompanies() async {
+    final db = LocalDbHelper();
+    var companies = await db.getAllCompany();
+    if (companies.isEmpty) {
+      try {
+        companies = await GetCompanyListRepo().getCompanyListRepo();
+        if (companies.isNotEmpty) {
+          await db.insertCompany(companies);
+        }
+      } catch (_) {
+        // The hint remains visible; the next app start or refresh can retry.
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _companies = companies;
+      _selectedCompanyId = companies.length == 1 ? companies.first.companyId : null;
+    });
+  }
+
+  String _friendlyLoginError(String error) {
+    final message = error.toLowerCase();
+    if (message.contains('status code of 401') ||
+        message.contains('unauthorized') ||
+        message.contains('invalid login')) {
+      return 'We could not sign you in. Please check the selected company, username, and password.';
+    }
+    if (message.contains('status code of 403') || message.contains('forbidden')) {
+      return 'Your account does not have access to the selected company. Please contact your administrator.';
+    }
+    if (message.contains('socket') || message.contains('connection')) {
+      return 'Unable to connect to the server. Please check your network connection and try again.';
+    }
+    return 'Sign-in failed. Please try again or contact your administrator.';
   }
 
   //Future<int?> getFirstCompanyId() async {
@@ -51,29 +93,23 @@ class _LoginScreenState extends State<LoginScreen> {
   //  return null;
   //}
 
-  Future<GetAllCompanyModel?> _fetchCompanyData() async{
-    var db = LocalDbHelper();
-    var companies = await db.getAllCompany();
-    if(companies.isNotEmpty){
-      return companies.first;
-    }
-    else{
-      return null;
-    }
-  }
-
   void onLoginPressed() async {
     final loginBloc = context.read<LoginBloc>(); // Cache context usage early
+    if (_selectedCompanyId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a company.')),
+      );
+      return;
+    }
     // if (selectedRoute == null || selectedVehicle == null) {
     //   ScaffoldMessenger.of(context).showSnackBar(
     //     const SnackBar(content: Text("Please select both route and vehicle")),
     //   );
     //   return;
     // }
-    GetAllCompanyModel? companyData = await _fetchCompanyData();
     final loginData = {
-      "companyId": companyData?.companyId,
-      "userName": usernameController.text,
+      "companyId": _selectedCompanyId,
+      "userName": usernameController.text.trim(),
       // "vehicleId": vehiclesId,
       // "routeId": routeId,
       "vehicleId": 0,
@@ -83,6 +119,7 @@ class _LoginScreenState extends State<LoginScreen> {
     };
     loginRepo.storeStringValue("USER_PSD", passwordController.text);
     loginBloc.add(LoginButtonPressed(loginData));
+
     ///print("Selected Route: $selectedRoute");
     //print("Selected Vehicle: $selectedVehicle");
   }
@@ -123,24 +160,37 @@ class _LoginScreenState extends State<LoginScreen> {
                       const Center(child: CircularProgressIndicator()),
                 );
               } else if (state is LoginLoaded) {
+                // A user can have an old local catalogue/dashboard from a
+                // previous session.  Always refresh both after login so new
+                // products and today's transaction totals are immediately
+                // available offline as well.
+                context
+                    .read<AddItemBloc>()
+                    .add(const FetchProductMaster(forceRefresh: true));
+                context.read<HomeBloc>().add(
+                      HomeGetEvent(
+                        DateFormat('yyyy-MM-dd').format(DateTime.now()),
+                        forceRefresh: true,
+                      ),
+                    );
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                   content: Text('Login successful'),
                 ));
                 Future.delayed(const Duration(milliseconds: 200), () {
-
-                  if(context.mounted){
+                  if (context.mounted) {
                     Navigator.pushAndRemoveUntil(
                         context,
-                        MaterialPageRoute(builder: (context) => const HomePage()),
-                            (route) => false);
+                        MaterialPageRoute(
+                            builder: (context) => const HomePage()),
+                        (route) => false);
                   }
-
-
                 });
               } else if (state is LoginError) {
                 Navigator.pop(context); // Close loading dialog
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                  content: Text("Login Failed"),
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  behavior: SnackBarBehavior.floating,
+                  margin: const EdgeInsets.all(16),
+                  content: Text(_friendlyLoginError(state.errorMessage)),
                 ));
               }
             },
@@ -169,6 +219,48 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       const SizedBox(height: 32),
+                      DropdownButtonFormField<int>(
+                        value: _selectedCompanyId,
+                        isExpanded: true,
+                        dropdownColor: const Color(0xFF252525),
+                        style: const TextStyle(color: Colors.white),
+                        icon: const Icon(Icons.keyboard_arrow_down_rounded,
+                            color: Colors.white70),
+                        decoration: InputDecoration(
+                          labelText: 'Company',
+                          labelStyle: TextStyle(color: Colors.white),
+                          prefixIcon: const Icon(Icons.business_outlined,
+                              color: Colour.pGray),
+                          filled: true,
+                          fillColor: const Color(0xFF222222),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 18),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide.none,
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                                color: Color(0xFF6F3BF5), width: 1.5),
+                          ),
+                        ),
+                        hint: const Text('Select your company',
+                            style: TextStyle(color: Colors.white70)),
+                        items: _companies
+                            .map((company) => DropdownMenuItem(
+                                  value: company.companyId,
+                                  child: Text(
+                                    company.companyCode.isEmpty
+                                        ? company.companyName
+                                        : '${company.companyName} (${company.companyCode})',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ))
+                            .toList(),
+                        onChanged: (value) => setState(() => _selectedCompanyId = value),
+                      ),
+                      const SizedBox(height: 16),
                       CustomTextFormField(
                         controller: usernameController,
                         label: 'User name',

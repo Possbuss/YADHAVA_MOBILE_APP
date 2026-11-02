@@ -48,6 +48,7 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
     on<UpdateItem>(_onUpdateItem);
     on<RemoveAllItem>(_onRemoveAllItems);
     on<SyncInvoices>(_syncOrdersInBackground);
+    on<LocalInvoiceSynced>((event, emit) => emit(SalesInvoicesSynced()));
   }
 
   Future<void> _onFetchProductMaster(
@@ -56,9 +57,8 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
       var db = LocalDbHelper();
       bool isRefreshNeed = await db.shouldRefreshProductList();
       LoginModel? storedResponse = await _loginRepo.getUserLoginResponse();
-      if (isRefreshNeed) {
-        LoginModel? storedResponse =
-            await _loginRepo.getUserLoginResponse();
+      if (event.forceRefresh || isRefreshNeed) {
+        LoginModel? storedResponse = await _loginRepo.getUserLoginResponse();
         String routeUrl =
             '${ApiConstants.productList}companyId=${storedResponse!.companyId}';
 
@@ -246,6 +246,7 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
   bool _isSyncing = false;
 
   Future<void> _syncOrdersInBackgroundLocally([int orderId = 0]) async {
+    bool syncedAnyInvoice = false;
     try {
       if (_isSyncing) {
         return;
@@ -281,6 +282,7 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
               }
 
               await db.markOrderAsSynced(order.id);
+              syncedAnyInvoice = true;
 
               await db.clearTransactions();
               await db.insertTransactions(responseMessageMobileSalesInvoice
@@ -351,6 +353,9 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
       //emit(SalesInvoicesSyncError('An error occurred: ${e.toString()}'));
     } finally {
       _isSyncing = false; // always reset
+      if (syncedAnyInvoice) {
+        add(LocalInvoiceSynced());
+      }
     }
   }
 

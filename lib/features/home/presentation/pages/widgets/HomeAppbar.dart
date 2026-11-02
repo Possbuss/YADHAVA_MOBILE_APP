@@ -13,6 +13,7 @@ import 'alertBox.dart';
 
 class HomeAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String userName;
+  final String companyName;
   final sufixicon;
   final TextEditingController? controller;
   final FormFieldValidator<String>? validator;
@@ -24,6 +25,7 @@ class HomeAppBar extends StatelessWidget implements PreferredSizeWidget {
   const HomeAppBar({
     super.key,
     required this.userName,
+    required this.companyName,
     this.controller,
     this.validator,
     this.keyboardType,
@@ -123,6 +125,9 @@ class HomeAppBar extends StatelessWidget implements PreferredSizeWidget {
                         Navigator.pop(context);
                         context.read<AddItemBloc>().add(SyncInvoices());
                         context
+                            .read<AddItemBloc>()
+                            .add(const FetchProductMaster(forceRefresh: true));
+                        context
                             .read<ClientListBloc>()
                             .add(const SyncClientListEvent(''));
                         context
@@ -147,7 +152,7 @@ class HomeAppBar extends StatelessWidget implements PreferredSizeWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Yadhava',
+                companyName,
                 style: AppTextThemes.homeappbarHomeHeading,
               ),
               Text(

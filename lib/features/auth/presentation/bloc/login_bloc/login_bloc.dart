@@ -18,13 +18,12 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
   Future<void> _onLoginButtonPressed(
     LoginButtonPressed event,
     Emitter<LoginState> emit,
-
   ) async {
     emit(LoginLoading());
 
     try {
       final LoginModel loginModel = await loginRepo.loginRepo(event.loginData);
-      if(loginModel.loginMessage=='SUCCESS'){
+      if (loginModel.loginMessage.trim().toUpperCase() == 'SUCCESS') {
         await loginRepo.storeUserLoginResponse(loginModel);
         LoginModel? storedResponse = await loginRepo.getUserLoginResponse();
         log('Login success for userId=${storedResponse?.userId}');
