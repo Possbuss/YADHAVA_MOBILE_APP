@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -31,7 +30,9 @@ class CustomTextFormField extends StatelessWidget {
       decoration: InputDecoration(
         hintText: hintText,
         hintStyle: const TextStyle(
-            color: Color(0xff666666), fontSize: 14, fontWeight: FontWeight.w400),
+            color: Color(0xff666666),
+            fontSize: 14,
+            fontWeight: FontWeight.w400),
         filled: true,
         fillColor: const Color(0xff1A1A1A),
         enabledBorder: OutlineInputBorder(
@@ -50,6 +51,8 @@ class CustomTextFormField extends StatelessWidget {
       ),
       controller: controller,
       validator: validate,
+      keyboardType: keyboardType,
+      inputFormatters: inputFormatters,
     );
   }
 }

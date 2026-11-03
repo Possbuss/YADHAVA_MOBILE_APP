@@ -84,7 +84,16 @@ class UpdateItem extends AddItemEvent {
 
 class RemoveAllItem extends AddItemEvent {}
 
-class SyncInvoices extends AddItemEvent {}
+class SyncInvoices extends AddItemEvent {
+  /// True only when the sync action was started from the Home app bar.
+  /// This lets other visible routes ignore its UI feedback.
+  final bool initiatedFromHome;
+
+  const SyncInvoices({this.initiatedFromHome = false});
+
+  @override
+  List<Object> get props => [initiatedFromHome];
+}
 
 /// Raised after a locally-created invoice reaches the server in the background.
 /// Widgets listening to [SalesInvoicesSynced] can then refresh their totals.

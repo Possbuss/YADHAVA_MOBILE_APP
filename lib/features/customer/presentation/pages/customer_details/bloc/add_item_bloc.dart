@@ -48,7 +48,7 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
     on<UpdateItem>(_onUpdateItem);
     on<RemoveAllItem>(_onRemoveAllItems);
     on<SyncInvoices>(_syncOrdersInBackground);
-    on<LocalInvoiceSynced>((event, emit) => emit(SalesInvoicesSynced()));
+    on<LocalInvoiceSynced>((event, emit) => emit(const SalesInvoicesSynced()));
   }
 
   Future<void> _onFetchProductMaster(
@@ -139,7 +139,9 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
 
   Future<void> _syncOrdersInBackground(
       SyncInvoices event, Emitter<AddItemState> emit) async {
-    emit(SyncingSalesInvoices());
+    emit(SyncingSalesInvoices(
+      initiatedFromHome: event.initiatedFromHome,
+    ));
     try {
       final db = LocalDbHelper();
       final List<OrderModel> pendingOrders = await db.getPendingOrders();
@@ -228,16 +230,27 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
           //emit(ItemsFetchErrorState('Failed to fetch items: ${response.statusCode}'));
         }
       }
-      emit(SalesInvoicesSynced());
+      emit(SalesInvoicesSynced(
+        initiatedFromHome: event.initiatedFromHome,
+      ));
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {
-        emit(SalesInvoicesSyncError('An error occurred: ${e.message}'));
+        emit(SalesInvoicesSyncError(
+          'An error occurred: ${e.message}',
+          initiatedFromHome: event.initiatedFromHome,
+        ));
       } else {
-        emit(SalesInvoicesSyncError('An error occurred: ${e.message}'));
+        emit(SalesInvoicesSyncError(
+          'An error occurred: ${e.message}',
+          initiatedFromHome: event.initiatedFromHome,
+        ));
         //emit(ItemsFetchErrorState('An error occurred: ${e.message}'));
       }
     } catch (e) {
-      emit(SalesInvoicesSyncError('Failed to sync invoices: $e'));
+      emit(SalesInvoicesSyncError(
+        'Failed to sync invoices: $e',
+        initiatedFromHome: event.initiatedFromHome,
+      ));
     }
   }
 

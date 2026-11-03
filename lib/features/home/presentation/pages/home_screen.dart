@@ -112,7 +112,8 @@ class _HomeScreenState extends State<HomeScreen> {
       return false;
     }
     final companies = await LocalDbHelper().getAllCompany();
-    final selectedCompany = companies.where((company) => company.companyId == response.companyId);
+    final selectedCompany =
+        companies.where((company) => company.companyId == response.companyId);
     setState(() {
       userName = response.employeeName.trim().isNotEmpty
           ? response.employeeName
@@ -253,341 +254,358 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final ImageProvider<Object>? profileImageProvider = _profileImageProvider();
 
-    return DefaultTabController(
-      length: 5,
-      child: Scaffold(
-        appBar: HomeAppBar(
-          userName: userName,
-          companyName: companyName,
-        ),
-        drawer: Drawer(
-          backgroundColor: Colour.pContainerBlack,
-          child: SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(24, 20, 16, 20),
-                  decoration:
-                      const BoxDecoration(color: Colour.pContainerBlack),
-                  child: Stack(
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          GestureDetector(
-                            onTap: _openEditProfile,
-                            child: CircleAvatar(
-                              radius: 40,
-                              backgroundColor: Colors.white,
-                              backgroundImage: profileImageProvider,
-                              child: profileImageProvider == null
-                                  ? const Icon(
-                                      Icons.person,
-                                      size: 35,
-                                      color: Colors.blueAccent,
-                                    )
-                                  : null,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          Text(
-                            userName,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            "Welcome back!",
-                            style: TextStyle(color: Colors.white70),
-                          ),
-                        ],
-                      ),
-                      Positioned(
-                        top: 0,
-                        right: 0,
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(20),
-                            onTap: _openEditProfile,
-                            child: Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.12),
-                                ),
+    return BlocListener<AddItemBloc, AddItemState>(
+      listenWhen: (_, state) =>
+          state is SalesInvoicesSynced && !state.initiatedFromHome,
+      listener: (context, state) {
+        // A successful invoice sync has already refreshed the local dashboard
+        // tables. Reload from that cache so Home is current when the user
+        // returns, without making another network request.
+        context.read<HomeBloc>().add(
+              HomeGetEvent(
+                DateFormat('yyyy-MM-dd').format(DateTime.now()),
+              ),
+            );
+      },
+      child: DefaultTabController(
+        length: 5,
+        child: Scaffold(
+          appBar: HomeAppBar(
+            userName: userName,
+            companyName: companyName,
+          ),
+          drawer: Drawer(
+            backgroundColor: Colour.pContainerBlack,
+            child: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(24, 20, 16, 20),
+                    decoration:
+                        const BoxDecoration(color: Colour.pContainerBlack),
+                    child: Stack(
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            GestureDetector(
+                              onTap: _openEditProfile,
+                              child: CircleAvatar(
+                                radius: 40,
+                                backgroundColor: Colors.white,
+                                backgroundImage: profileImageProvider,
+                                child: profileImageProvider == null
+                                    ? const Icon(
+                                        Icons.person,
+                                        size: 35,
+                                        color: Colors.blueAccent,
+                                      )
+                                    : null,
                               ),
-                              child: const Icon(
-                                Icons.edit_outlined,
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              userName,
+                              style: const TextStyle(
                                 color: Colors.white,
-                                size: 20,
+                                fontSize: 18,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              "Welcome back!",
+                              style: TextStyle(color: Colors.white70),
+                            ),
+                          ],
+                        ),
+                        Positioned(
+                          top: 0,
+                          right: 0,
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(20),
+                              onTap: _openEditProfile,
+                              child: Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.12),
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.edit_outlined,
+                                  color: Colors.white,
+                                  size: 20,
+                                ),
                               ),
                             ),
                           ),
                         ),
+                      ],
+                    ),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.alt_route, color: Colors.white),
+                    title: const Text(
+                      "Client Route Map",
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    onTap: () async {
+                      Navigator.pop(context);
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const RouteMapPage(),
+                        ),
+                      );
+                    },
+                  ),
+
+                  // 📊 Customer Summary
+                  const Padding(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                    child: Text(
+                      "Customer Summary",
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
                       ),
+                    ),
+                  ),
+                  ListTile(
+                    leading:
+                        const Icon(Icons.check_circle, color: Colors.green),
+                    title: const Text(
+                      "Active Customers",
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    trailing: Text(
+                      activeCount.toString(),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.green,
+                      ),
+                    ),
+                    onTap: () async {
+                      Navigator.pop(context); // close drawer
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const ActiveClientListScreen(),
+                        ),
+                      );
+                      await _loadClientCounts();
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.cancel, color: Colors.orange),
+                    title: const Text(
+                      "Inactive Customers",
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    trailing: Text(
+                      inactiveCount.toString(),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.orange,
+                      ),
+                    ),
+                    onTap: () async {
+                      Navigator.pop(context); // close drawer
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) =>
+                              const InActiveClientListScreen(),
+                        ),
+                      );
+                      await _loadClientCounts();
+                    },
+                  ),
+
+                  const Divider(color: Colors.white54),
+                  const Padding(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                    child: Text(
+                      "Sales",
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.request_quote_outlined,
+                      color: Colors.white,
+                    ),
+                    title: const Text(
+                      "Sales Orders",
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    onTap: _openSalesOrders,
+                  ),
+
+                  const Divider(color: Colors.white54),
+                  const Padding(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                    child: Text(
+                      'Earnings',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.account_balance_wallet_outlined,
+                      color: Colors.amber,
+                    ),
+                    title: const Text(
+                      'Bonus & Salary',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    subtitle: const Text(
+                      'Salary details, claims and balance',
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                    onTap: () async {
+                      Navigator.pop(context);
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const BonusSalaryPage(),
+                        ),
+                      );
+                    },
+                  ),
+
+                  // 🔄 Sync Clients Button (disabled for now)
+                  // Padding(
+                  //   padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                  //   child: ElevatedButton.icon(
+                  //     onPressed: () async {
+                  //       // TODO: implement your sync logic
+                  //       // await syncClients();
+                  //       ScaffoldMessenger.of(context).showSnackBar(
+                  //
+                  //         const SnackBar(content: Text('Syncing clients...')),
+                  //       );
+                  //     },
+                  //     icon: const Icon(Icons.sync, size: 22),
+                  //     label: const Text(
+                  //       "Sync Clients",
+                  //       style: TextStyle(
+                  //         fontSize: 16,
+                  //         fontWeight: FontWeight.w600,
+                  //         letterSpacing: 0.5,
+                  //       ),
+                  //     ),
+                  //     style: ElevatedButton.styleFrom(
+                  //       backgroundColor: Colors.blueAccent,
+                  //       foregroundColor: Colors.white,
+                  //       minimumSize: const Size(double.infinity, 50),
+                  //       elevation: 4,
+                  //       shape: RoundedRectangleBorder(
+                  //         borderRadius: BorderRadius.circular(12),
+                  //       ),
+                  //       shadowColor: Colors.blueAccent.withOpacity(0.4),
+                  //     ),
+                  //   ),
+                  // ),
+
+                  const Spacer(), // ✅ Pushes logout to the bottom
+
+                  // 🚪 Logout
+                  ListTile(
+                    leading: const Icon(Icons.logout, color: Colors.red),
+                    title: const Text("Logout",
+                        style: TextStyle(color: Colors.white)),
+                    onTap: () {
+                      Navigator.pop(context);
+                      // TODO: handle logout
+                    },
+                  ),
+                  ListTile(
+                    leading:
+                        const Icon(Icons.help_outline, color: Colors.white),
+                    title: const Text(
+                      "Help",
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    onTap: () async {
+                      Navigator.pop(context);
+                      await _openHelpSite();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 10,
+              children: [
+                const SalesContainer(),
+                // Text(
+                //   'Stock Status',
+                //   style: AppTextThemes.h4,
+                // ),
+                // const StockTableHeader(),
+                // const StockRow()
+                // const SizedBox(height: 8),
+
+                TabBar(
+                    indicatorColor: Colors.transparent,
+                    labelStyle: AppTextThemes.h7,
+                    isScrollable: true,
+                    tabs: [
+                      Tab(
+                        text: "Collection Details",
+                      ),
+                      Tab(
+                        text: "Stock Details",
+                      ),
+                      Tab(
+                        text: "Sales Summary",
+                      ),
+                      Tab(
+                        text: "Credit Summary",
+                      ),
+                      Tab(
+                        text: "Cash/Bank Summary",
+                      ),
+                    ]),
+
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      cashCreditSummery(),
+                      stockDetails(),
+                      salesSummery(),
+                      creditSummery(),
+                      cashSummery(),
                     ],
                   ),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.alt_route, color: Colors.white),
-                  title: const Text(
-                    "Client Route Map",
-                    style: TextStyle(color: Colors.white),
-                  ),
-                  onTap: () async {
-                    Navigator.pop(context);
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const RouteMapPage(),
-                      ),
-                    );
-                  },
-                ),
-
-                // 📊 Customer Summary
-                const Padding(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                  child: Text(
-                    "Customer Summary",
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.check_circle, color: Colors.green),
-                  title: const Text(
-                    "Active Customers",
-                    style: TextStyle(color: Colors.white),
-                  ),
-                  trailing: Text(
-                    activeCount.toString(),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.green,
-                    ),
-                  ),
-                  onTap: () async {
-                    Navigator.pop(context); // close drawer
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const ActiveClientListScreen(),
-                      ),
-                    );
-                    await _loadClientCounts();
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.cancel, color: Colors.orange),
-                  title: const Text(
-                    "Inactive Customers",
-                    style: TextStyle(color: Colors.white),
-                  ),
-                  trailing: Text(
-                    inactiveCount.toString(),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.orange,
-                    ),
-                  ),
-                  onTap: () async {
-                    Navigator.pop(context); // close drawer
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const InActiveClientListScreen(),
-                      ),
-                    );
-                    await _loadClientCounts();
-                  },
-                ),
-
-                const Divider(color: Colors.white54),
-                const Padding(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                  child: Text(
-                    "Sales",
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(
-                    Icons.request_quote_outlined,
-                    color: Colors.white,
-                  ),
-                  title: const Text(
-                    "Sales Orders",
-                    style: TextStyle(color: Colors.white),
-                  ),
-                  onTap: _openSalesOrders,
-                ),
-
-                const Divider(color: Colors.white54),
-                const Padding(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                  child: Text(
-                    'Earnings',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(
-                    Icons.account_balance_wallet_outlined,
-                    color: Colors.amber,
-                  ),
-                  title: const Text(
-                    'Bonus & Salary',
-                    style: TextStyle(color: Colors.white),
-                  ),
-                  subtitle: const Text(
-                    'Salary details, claims and balance',
-                    style: TextStyle(color: Colors.white70, fontSize: 12),
-                  ),
-                  onTap: () async {
-                    Navigator.pop(context);
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const BonusSalaryPage(),
-                      ),
-                    );
-                  },
-                ),
-
-                // 🔄 Sync Clients Button (disabled for now)
-                // Padding(
-                //   padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                //   child: ElevatedButton.icon(
-                //     onPressed: () async {
-                //       // TODO: implement your sync logic
-                //       // await syncClients();
-                //       ScaffoldMessenger.of(context).showSnackBar(
-                //
-                //         const SnackBar(content: Text('Syncing clients...')),
-                //       );
-                //     },
-                //     icon: const Icon(Icons.sync, size: 22),
-                //     label: const Text(
-                //       "Sync Clients",
-                //       style: TextStyle(
-                //         fontSize: 16,
-                //         fontWeight: FontWeight.w600,
-                //         letterSpacing: 0.5,
-                //       ),
-                //     ),
-                //     style: ElevatedButton.styleFrom(
-                //       backgroundColor: Colors.blueAccent,
-                //       foregroundColor: Colors.white,
-                //       minimumSize: const Size(double.infinity, 50),
-                //       elevation: 4,
-                //       shape: RoundedRectangleBorder(
-                //         borderRadius: BorderRadius.circular(12),
-                //       ),
-                //       shadowColor: Colors.blueAccent.withOpacity(0.4),
-                //     ),
-                //   ),
-                // ),
-
-                const Spacer(), // ✅ Pushes logout to the bottom
-
-                // 🚪 Logout
-                ListTile(
-                  leading: const Icon(Icons.logout, color: Colors.red),
-                  title: const Text("Logout",
-                      style: TextStyle(color: Colors.white)),
-                  onTap: () {
-                    Navigator.pop(context);
-                    // TODO: handle logout
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.help_outline, color: Colors.white),
-                  title: const Text(
-                    "Help",
-                    style: TextStyle(color: Colors.white),
-                  ),
-                  onTap: () async {
-                    Navigator.pop(context);
-                    await _openHelpSite();
-                  },
-                ),
+                // const StockStatusContainer(),
+                // const StockStatusContainerBlue(),
               ],
             ),
-          ),
-        ),
-        body: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 10,
-            children: [
-              const SalesContainer(),
-              // Text(
-              //   'Stock Status',
-              //   style: AppTextThemes.h4,
-              // ),
-              // const StockTableHeader(),
-              // const StockRow()
-              // const SizedBox(height: 8),
-
-              TabBar(
-                  indicatorColor: Colors.transparent,
-                  labelStyle: AppTextThemes.h7,
-                  isScrollable: true,
-                  tabs: [
-                    Tab(
-                      text: "Collection Details",
-                    ),
-                    Tab(
-                      text: "Stock Details",
-                    ),
-                    Tab(
-                      text: "Sales Summary",
-                    ),
-                    Tab(
-                      text: "Credit Summary",
-                    ),
-                    Tab(
-                      text: "Cash/Bank Summary",
-                    ),
-                  ]),
-
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    cashCreditSummery(),
-                    stockDetails(),
-                    salesSummery(),
-                    creditSummery(),
-                    cashSummery(),
-                  ],
-                ),
-              ),
-              // const StockStatusContainer(),
-              // const StockStatusContainerBlue(),
-            ],
           ),
         ),
       ),

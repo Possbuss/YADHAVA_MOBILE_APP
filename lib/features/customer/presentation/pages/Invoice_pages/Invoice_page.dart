@@ -111,7 +111,7 @@ class _InvoicePageState extends State<InvoicePage> {
         ),
         BlocListener<AddItemBloc, AddItemState>(
           listener: (context, state) {
-            if (state is SalesInvoicesSynced) {
+            if (state is SalesInvoicesSynced && !state.initiatedFromHome) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   content: Text('Invoices synced successfully'),
@@ -119,7 +119,8 @@ class _InvoicePageState extends State<InvoicePage> {
                 ),
               );
               _fetchInvoices();
-            } else if (state is SalesInvoicesSyncError) {
+            } else if (state is SalesInvoicesSyncError &&
+                !state.initiatedFromHome) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(state.error),

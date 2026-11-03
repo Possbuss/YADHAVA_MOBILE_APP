@@ -3,10 +3,13 @@ class ApiConstants {
   // Android emulator alias for the development machine's localhost.
   static const String baseUrl1 = "http://10.0.2.2:5274/yadhava/api/";
  
-  static const String productionBaseUrl =
+  static const String productionBaseUrlYdh =
       "https://www.posbuss.com:96/yadhava/api/";
 
-  static const String baseUrl = baseUrl1;
+       static const String productionBaseUrlDemo =
+      "https://www.posbuss.com:442/yadhava/api/";
+
+  static const String baseUrl = productionBaseUrlYdh;
 
   static const String baseUrlY = "https://www.posbuss.com:439/yadhava/api/";
   static const String companyGetAll = "Company/GetMobileAppCompanies";

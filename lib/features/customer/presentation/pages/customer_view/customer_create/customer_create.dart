@@ -5,6 +5,7 @@ import 'package:Yadhava/features/customer/presentation/pages/customer_view/custo
 import 'package:Yadhava/features/customer/presentation/pages/customer_view/customer_create/widget/textformfield.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../../../../../core/widget/custom_popup.dart';
@@ -107,7 +108,6 @@ class _CustomerCreateState extends State<CustomerCreate> {
     log("$lon ====================== arun");
   }
 
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -165,6 +165,11 @@ class _CustomerCreateState extends State<CustomerCreate> {
             hintText: "Enter phone number",
             controller: phoneController,
             validate: _validatePhoneNumber,
+            keyboardType: TextInputType.phone,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(10),
+            ],
           ),
           h20,
 
@@ -178,7 +183,6 @@ class _CustomerCreateState extends State<CustomerCreate> {
           //    FilteringTextInputFormatter.digitsOnly,
           //  ],
           //),
-
 
           SaveButton(
             onPress: () => _onSavePressed(context),
@@ -216,11 +220,9 @@ class _CustomerCreateState extends State<CustomerCreate> {
 
   // Handle save button press
   void _onSavePressed(BuildContext context) async {
-
-    if(lat == 0 || lon == 0 || lat == 0.0 || lon == 0.0){
+    if (lat == 0 || lon == 0 || lat == 0.0 || lon == 0.0) {
       _getCurrentLocation();
-    }
-    else{
+    } else {
       LoginModel? loginModel = await getLoginRepo.getUserLoginResponse();
       if (_formKey.currentState?.validate() ?? false) {
         final clientModel = ClientModel(
@@ -243,19 +245,12 @@ class _CustomerCreateState extends State<CustomerCreate> {
         // Trigger the Bloc event
         //context.read<ClientCreateBloc>().add(PostClientCreate(clientModel,context.read<ClientListBloc>()));
         // ignore: use_build_context_synchronously
-        context
-            .read<ClientCreateBloc>()
-            .add(PostClientCreate(clientModel));
+        context.read<ClientCreateBloc>().add(PostClientCreate(clientModel));
         // ignore: use_build_context_synchronously
-
       } else {
         log("Form validation failed");
       }
     }
-
-
-
-
   }
 
   // Show success message and navigate back
@@ -273,7 +268,6 @@ class _CustomerCreateState extends State<CustomerCreate> {
         return const CustomPopup(message: "Created Successfully!");
       },
     );
-
 
     // Wait for 2 seconds
     await Future.delayed(const Duration(seconds: 2));

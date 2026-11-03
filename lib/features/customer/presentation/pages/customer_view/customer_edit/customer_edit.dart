@@ -1,6 +1,7 @@
 import 'package:Yadhava/features/customer/presentation/pages/customer_view/customer_create/widget/textformfield.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../../../../auth/data/login_model.dart';
@@ -159,6 +160,11 @@ class _CustomerEditState extends State<CustomerEdit> {
           hintText: "Enter phone number",
           controller: phoneController,
           validate: _validatePhoneNumber,
+          keyboardType: TextInputType.phone,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(10),
+          ],
         ),
         h20,
         //const InputLabel(label: "ID"),
@@ -199,19 +205,16 @@ class _CustomerEditState extends State<CustomerEdit> {
 
   // Handle save button press
   void _onSavePressed(BuildContext context) async {
-
-    if(lat == 0 || lon == 0 || lat == 0.0 || lon == 0.0){
+    if (lat == 0 || lon == 0 || lat == 0.0 || lon == 0.0) {
       _getCurrentLocation();
-    }
-    else{
-
+    } else {
       LoginModel? loginModel = await getLoginRepo.getUserLoginResponse();
       if (_formKey.currentState?.validate() ?? false) {
         final clientModel = ClientModel(
             name: shopNameController.text,
             contactPersonName: contactPersonController.text,
             //clientSortOrder: int.parse(idController.text == '' ? "0" : idController.text),
-            clientSortOrder : 0,
+            clientSortOrder: 0,
             mobile: phoneController.text,
             transactionYear: 2025,
             id: widget.clientModel.id,
@@ -224,14 +227,10 @@ class _CustomerEditState extends State<CustomerEdit> {
             salesmanName: widget.clientModel.salesmanName);
 
         // Trigger the Bloc event
-        context
-            .read<ClientUpdateBloc>()
-            .add(UpdateClient(clientModel));
-
+        context.read<ClientUpdateBloc>().add(UpdateClient(clientModel));
       } else {
         print("Form validation failed");
       }
-
     }
   }
 
@@ -242,7 +241,7 @@ class _CustomerEditState extends State<CustomerEdit> {
         const SnackBar(content: Text("Customer updated successfully!")),
       );
       context.read<ClientUpdateBloc>().add(ClientUpdateResetEvent());
-      Navigator.pop(context,true); // Navigate back
+      Navigator.pop(context, true); // Navigate back
     });
   }
 

@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../auth/data/login_model.dart';
 import '../../../auth/domain/login_repo.dart';
+import '../../../customer/presentation/pages/customer_details/bloc/add_item_bloc.dart';
 import '../../repository/route_history_repo.dart';
 import '../bloc/routeHis_bloc/route_history_bloc.dart';
 import '../widgets/header.dart';
@@ -42,8 +43,7 @@ class _RoutePageState extends State<RoutePage> {
         driverId = 0;
         isDataFetched = true;
       });
-    } else {
-    }
+    } else {}
   }
 
   @override
@@ -62,25 +62,41 @@ class _RoutePageState extends State<RoutePage> {
           routeId: routeId ?? 0,
           driverId: driverId ?? 0,
         )),
-      child: const Scaffold(
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(height: 40),
-            Padding(
-              padding: EdgeInsets.all(16),
-              child: RouteSearchBar(),
-            ),
-            SizedBox(height: 10),
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16.0),
-              child: AdminSectionHeader(title: "Route history"),
-            ),
-            SizedBox(height: 10),
-            Expanded(
-              child: RouteListView(),
-            ),
-          ],
+      child: BlocListener<AddItemBloc, AddItemState>(
+        listenWhen: (_, state) =>
+            state is SalesInvoicesSynced && !state.initiatedFromHome,
+        listener: (context, state) {
+          // Invoice sync updates route-history records in SQLite. Re-read the
+          // updated cache so the Route tab reflects the newly saved invoice.
+          context.read<RouteHistoryBloc>().add(
+                FetchRouteHistory(
+                  companyId: companyId ?? 0,
+                  vehicleId: vehicleId ?? 0,
+                  routeId: routeId ?? 0,
+                  driverId: driverId ?? 0,
+                ),
+              );
+        },
+        child: const Scaffold(
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(height: 40),
+              Padding(
+                padding: EdgeInsets.all(16),
+                child: RouteSearchBar(),
+              ),
+              SizedBox(height: 10),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16.0),
+                child: AdminSectionHeader(title: "Route history"),
+              ),
+              SizedBox(height: 10),
+              Expanded(
+                child: RouteListView(),
+              ),
+            ],
+          ),
         ),
       ),
     );

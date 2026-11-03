@@ -7,20 +7,40 @@ sealed class AddItemState extends Equatable {
   List<Object> get props => [];
 }
 
+class SyncingSalesInvoices extends AddItemState {
+  final bool initiatedFromHome;
 
-class SyncingSalesInvoices extends AddItemState {}
-class SalesInvoicesSynced extends AddItemState {}
- class SalesInvoicesSyncError extends AddItemState {
-  final String error ;
-  const SalesInvoicesSyncError(this.error);
+  const SyncingSalesInvoices({this.initiatedFromHome = false});
+
   @override
-  List<Object> get props => [error];
+  List<Object> get props => [initiatedFromHome];
+}
+
+class SalesInvoicesSynced extends AddItemState {
+  final bool initiatedFromHome;
+
+  const SalesInvoicesSynced({this.initiatedFromHome = false});
+
+  @override
+  List<Object> get props => [initiatedFromHome];
+}
+
+class SalesInvoicesSyncError extends AddItemState {
+  final String error;
+  final bool initiatedFromHome;
+
+  const SalesInvoicesSyncError(
+    this.error, {
+    this.initiatedFromHome = false,
+  });
+
+  @override
+  List<Object> get props => [error, initiatedFromHome];
 }
 
 final class AddItemInitial extends AddItemState {}
 
 class SalesInvoiceLoading extends AddItemState {}
-
 
 class SalesInvoiceSaving extends AddItemState {}
 
@@ -64,7 +84,7 @@ final class ItemsFetchErrorState extends AddItemState {
 final class ItemAddedState extends AddItemState {
   final String message;
   final bool isAlreadyExists;
-  const ItemAddedState(this.message,this.isAlreadyExists);
+  const ItemAddedState(this.message, this.isAlreadyExists);
 
   @override
   List<Object> get props => [message];
@@ -78,6 +98,7 @@ final class ItemPostedState extends AddItemState {
   @override
   List<Object> get props => [message];
 }
+
 final class ItemPostedSuccess extends AddItemState {
   final String inoviceId;
 

@@ -97,7 +97,13 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: _pages[_activeIndex],
+      // Keep tab state alive. Recreating HomeScreen on every tab tap reruns
+      // its initial server refresh and replaces useful cached data with a
+      // full-screen loader.
+      body: IndexedStack(
+        index: _activeIndex,
+        children: _pages,
+      ),
       bottomNavigationBar: BottomNavBar(
         activeIndex: _activeIndex,
         onTap: _onNavBarTap,

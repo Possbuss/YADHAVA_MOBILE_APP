@@ -39,13 +39,13 @@ class HomeAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     return BlocListener<AddItemBloc, AddItemState>(
       listener: (context, state) {
-        if (state is SyncingSalesInvoices) {
+        if (state is SyncingSalesInvoices && state.initiatedFromHome) {
           showDialog(
             context: context,
             barrierDismissible: false,
             builder: (_) => const Center(child: CircularProgressIndicator()),
           );
-        } else if (state is SalesInvoicesSynced) {
+        } else if (state is SalesInvoicesSynced && state.initiatedFromHome) {
           Navigator.of(context).pop(); // Close the dialog
           context.read<HomeBloc>().add(
                 HomeGetEvent(
@@ -56,7 +56,7 @@ class HomeAppBar extends StatelessWidget implements PreferredSizeWidget {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text("Sales invoices synced successfully")),
           );
-        } else if (state is SalesInvoicesSyncError) {
+        } else if (state is SalesInvoicesSyncError && state.initiatedFromHome) {
           Navigator.of(context).pop(); // Close the dialog
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text("Sync failed: ${state.error}")),
@@ -123,7 +123,9 @@ class HomeAppBar extends StatelessWidget implements PreferredSizeWidget {
                       leftBtnTap: () => Navigator.pop(context),
                       rightBtnTap: () {
                         Navigator.pop(context);
-                        context.read<AddItemBloc>().add(SyncInvoices());
+                        context.read<AddItemBloc>().add(
+                              const SyncInvoices(initiatedFromHome: true),
+                            );
                         context
                             .read<AddItemBloc>()
                             .add(const FetchProductMaster(forceRefresh: true));
