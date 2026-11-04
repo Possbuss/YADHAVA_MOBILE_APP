@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:Yadhava/core/util/local_db_helper.dart';
@@ -63,7 +64,8 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted) return;
     setState(() {
       _companies = companies;
-      _selectedCompanyId = companies.length == 1 ? companies.first.companyId : null;
+      _selectedCompanyId =
+          companies.length == 1 ? companies.first.companyId : null;
     });
   }
 
@@ -74,7 +76,8 @@ class _LoginScreenState extends State<LoginScreen> {
         message.contains('invalid login')) {
       return 'We could not sign you in. Please check the selected company, username, and password.';
     }
-    if (message.contains('status code of 403') || message.contains('forbidden')) {
+    if (message.contains('status code of 403') ||
+        message.contains('forbidden')) {
       return 'Your account does not have access to the selected company. Please contact your administrator.';
     }
     if (message.contains('socket') || message.contains('connection')) {
@@ -173,6 +176,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         forceRefresh: true,
                       ),
                     );
+                // Keep bank and UPI payment details current for A4 and
+                // thermal invoice printing. A failed refresh must not block
+                // successful sign-in; the existing cache remains available.
+                unawaited(
+                  GetCompanyListRepo()
+                      .refreshCompanyDetails(state.response.companyId)
+                      .catchError((_) => null),
+                );
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                   content: Text('Login successful'),
                 ));
@@ -258,7 +269,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                                 ))
                             .toList(),
-                        onChanged: (value) => setState(() => _selectedCompanyId = value),
+                        onChanged: (value) =>
+                            setState(() => _selectedCompanyId = value),
                       ),
                       const SizedBox(height: 16),
                       CustomTextFormField(

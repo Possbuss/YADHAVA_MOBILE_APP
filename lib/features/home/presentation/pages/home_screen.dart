@@ -38,6 +38,7 @@ import '../../../customer/presentation/pages/customer_view/route_map/route_map_p
 import '../../../profile/data/mobile_app_user_profile.dart';
 import '../../../profile/domain/mobile_app_user_profile_repo.dart';
 import '../../../profile/presentation/pages/edit_profile_page.dart';
+import '../../../printer/presentation/printer_settings_page.dart';
 import 'bonus_salary_page.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -277,8 +278,8 @@ class _HomeScreenState extends State<HomeScreen> {
           drawer: Drawer(
             backgroundColor: Colour.pContainerBlack,
             child: SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: ListView(
+                padding: EdgeInsets.zero,
                 children: [
                   Container(
                     width: double.infinity,
@@ -454,6 +455,23 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     onTap: _openSalesOrders,
                   ),
+                  ListTile(
+                    leading:
+                        const Icon(Icons.print_outlined, color: Colors.white),
+                    title: const Text('Thermal Printer',
+                        style: TextStyle(color: Colors.white)),
+                    subtitle: const Text('Connect 3-inch printer',
+                        style: TextStyle(color: Colors.white70, fontSize: 12)),
+                    onTap: () async {
+                      Navigator.pop(context);
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const PrinterSettingsPage(),
+                        ),
+                      );
+                    },
+                  ),
 
                   const Divider(color: Colors.white54),
                   const Padding(
@@ -525,8 +543,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   //     ),
                   //   ),
                   // ),
-
-                  const Spacer(), // ✅ Pushes logout to the bottom
 
                   // 🚪 Logout
                   ListTile(

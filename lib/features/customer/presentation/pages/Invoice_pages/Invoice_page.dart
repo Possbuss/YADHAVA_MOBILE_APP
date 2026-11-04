@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 import '../../../../../core/constants/color.dart';
 import '../../../../auth/data/login_model.dart';
 import '../../../../auth/domain/login_repo.dart';
-import '../../../../home/presentation/pages/home_page.dart';
 import '../../../data/client_model.dart';
 import '../../bloc/inovice_bloc/invoice_bloc.dart';
 import '../customer_details/bloc/add_item_bloc.dart';
@@ -34,6 +33,7 @@ class InvoicePage extends StatefulWidget {
 class _InvoicePageState extends State<InvoicePage> {
   final GlobalKey<RefreshIndicatorState> refreshIndicatorKey =
       GlobalKey<RefreshIndicatorState>();
+  final TextEditingController _searchController = TextEditingController();
   bool isExpanded = false;
   late String fromDate;
   late String endDate;
@@ -41,6 +41,7 @@ class _InvoicePageState extends State<InvoicePage> {
   int companyId = 0;
   bool isDataFetched = false;
   String invoiceid = "";
+  String _searchQuery = '';
 
   @override
   void initState() {
@@ -49,6 +50,12 @@ class _InvoicePageState extends State<InvoicePage> {
     endDate = _getEndDate();
 
     _fetchData();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -152,12 +159,11 @@ class _InvoicePageState extends State<InvoicePage> {
             ),
           ),
           leading: GestureDetector(
-            onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (context) => HomePage(
-                          index: 1,
-                        ))),
+            // InvoicePage is opened from the active Create Invoice draft.
+            // Pop back to that same route so its items remain in memory.
+            // Creating a new HomePage here incorrectly triggered the global
+            // "Resume unfinished invoice" check.
+            onTap: () => Navigator.of(context).pop(),
             child: const Icon(Icons.arrow_back_ios, color: Colors.white70),
           ),
         ),
@@ -269,13 +275,61 @@ class _InvoicePageState extends State<InvoicePage> {
                 ],
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (value) {
+                  setState(() => _searchQuery = value.trim().toLowerCase());
+                },
+                style: const TextStyle(color: Colors.white),
+                decoration: InputDecoration(
+                  hintText: 'Search invoice, customer, vehicle or salesman',
+                  hintStyle: const TextStyle(color: Colors.white54),
+                  prefixIcon: const Icon(Icons.search, color: Colors.white70),
+                  suffixIcon: _searchQuery.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.clear, color: Colors.white70),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _searchQuery = '');
+                          },
+                        ),
+                  filled: true,
+                  fillColor: Colors.white.withValues(alpha: 0.07),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 2),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.16),
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: Colour.pDeepLightBlue),
+                  ),
+                ),
+              ),
+            ),
             Expanded(
               child: BlocBuilder<InvoiceBloc, InvoiceState>(
                 builder: (context, state) {
                   if (state is InvoiceLoading) return _buildLoadingIndicator();
                   if (state is InvoiceLoaded) {
+                    final filteredInvoices = state.invoices.where((invoice) {
+                      if (_searchQuery.isEmpty) return true;
+                      return [
+                        invoice.invoiceNo,
+                        invoice.clientName,
+                        invoice.branchName,
+                        invoice.salesManName,
+                        invoice.netTotal.toStringAsFixed(2),
+                      ].any((value) =>
+                          value.toLowerCase().contains(_searchQuery));
+                    }).toList();
                     return buildInvoiceList(
-                        invoices: state.invoices,
+                        invoices: filteredInvoices,
                         refreshIndicatorKey: refreshIndicatorKey,
                         onRefresh: _fetchInvoices,
                         context: context,
@@ -288,12 +342,7 @@ class _InvoicePageState extends State<InvoicePage> {
                   if (state is InvoiceError) {
                     Future.delayed(const Duration(seconds: 2), () {
                       if (!mounted) return;
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => HomePage(index: 1),
-                        ),
-                      );
+                      Navigator.of(context).pop();
                     });
                     return _buildErrorMessage("Something Went Wrong");
                   }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../../../core/constants/color.dart';
 import '../../pages/Invoice_pages/invoice_details.dart';
 import '../../pages/Invoice_pages/invoice_print_helper.dart';
+import '../../../../../core/services/thermal_printer_service.dart';
 
 Widget buildInvoiceList({
   required List<MobileAppSalesInvoiceMaster> invoices,
@@ -75,16 +76,43 @@ Widget buildInvoiceList({
             onPrint: invoice.invoiceNo.trim().isEmpty
                 ? null
                 : () async {
-                    try {
-                      await InvoicePrintHelper.printInvoice(invoice);
-                    } catch (error) {
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Failed to print invoice: $error'),
+                    if (!context.mounted) return;
+                    await showModalBottomSheet<void>(
+                      context: context,
+                      builder: (sheetContext) => SafeArea(
+                          child: Wrap(children: [
+                        ListTile(
+                          leading: const Icon(Icons.receipt_long),
+                          title: const Text('Print on 3-inch thermal printer'),
+                          onTap: () async {
+                            Navigator.pop(sheetContext);
+                            try {
+                              await ThermalPrinterService()
+                                  .printSalesInvoice(invoice);
+                              if (context.mounted)
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                        content: Text(
+                                            'Invoice sent to thermal printer.')));
+                            } catch (error) {
+                              if (context.mounted)
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                        content: Text(
+                                            'Thermal print failed: $error')));
+                            }
+                          },
                         ),
-                      );
-                    }
+                        ListTile(
+                          leading: const Icon(Icons.picture_as_pdf_outlined),
+                          title: const Text('Open A4 PDF'),
+                          onTap: () async {
+                            Navigator.pop(sheetContext);
+                            await InvoicePrintHelper.printInvoice(invoice);
+                          },
+                        ),
+                      ])),
+                    );
                   },
           ),
         );

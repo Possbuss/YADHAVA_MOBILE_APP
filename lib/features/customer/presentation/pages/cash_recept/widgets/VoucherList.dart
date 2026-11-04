@@ -76,6 +76,7 @@ class VoucherListTile extends StatelessWidget {
   final String invoiceDate;
   final double paidAmount;
   final VoidCallback? onTap;
+  final VoidCallback? onPrint;
 
   const VoucherListTile({
     super.key,
@@ -86,6 +87,7 @@ class VoucherListTile extends StatelessWidget {
     required this.invoiceDate,
     required this.paidAmount,
     this.onTap,
+    this.onPrint,
   });
 
   @override
@@ -105,17 +107,20 @@ class VoucherListTile extends StatelessWidget {
             children: [
               Text(invoiceDate, style: AppTextThemes.h5),
               Text("|", style: AppTextThemes.h5),
-
               Text(voucherType, style: AppTextThemes.h5),
             ],
           ),
         ],
       ),
-      trailing: Column(
+      trailing: Row(
         mainAxisSize: MainAxisSize.min,
-        children:  [
-          Text(formatRupees(paidAmount), style: AppTextThemes.h5),
-          Text(invoiceNo, style: AppTextThemes.h5),
+        children: [
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(formatRupees(paidAmount), style: AppTextThemes.h5),
+            Text(invoiceNo, style: AppTextThemes.h5),
+          ]),
+          IconButton(
+              icon: const Icon(Icons.print_outlined), onPressed: onPrint),
         ],
       ),
       onTap: onTap, // Handle tap if needed

@@ -199,9 +199,12 @@
 
 import 'dart:convert';
 
-List<GetAllCompanyModel> getAllCompanyModelFromJson(String str) => List<GetAllCompanyModel>.from(json.decode(str).map((x) => GetAllCompanyModel.fromJson(x)));
+List<GetAllCompanyModel> getAllCompanyModelFromJson(String str) =>
+    List<GetAllCompanyModel>.from(
+        json.decode(str).map((x) => GetAllCompanyModel.fromJson(x)));
 
-String getAllCompanyModelToJson(List<GetAllCompanyModel> data) => json.encode(List<dynamic>.from(data.map((x) => x.toJson())));
+String getAllCompanyModelToJson(List<GetAllCompanyModel> data) =>
+    json.encode(List<dynamic>.from(data.map((x) => x.toJson())));
 
 class GetAllCompanyModel {
   int companyId;
@@ -266,67 +269,79 @@ class GetAllCompanyModel {
     required this.upiId,
   });
 
-  factory GetAllCompanyModel.fromJson(Map<String, dynamic> json) => GetAllCompanyModel(
-    companyId: json["companyId"] is int ? json["companyId"] : int.tryParse('${json["companyId"]}') ?? 0,
-    companyName: json["companyName"]?.toString() ?? '',
-    taxRegistrationNo: json["taxRegistrationNo"]?.toString() ?? '',
-    address: json["address"]?.toString() ?? '',
-    street: json["street"]?.toString() ?? '',
-    city: json["city"]?.toString() ?? '',
-    country: json["country"]?.toString() ?? '',
-    stateProvince: json["stateProvince"]?.toString() ?? '',
-    pincode: json["pincode"]?.toString() ?? '',
-    phone: json["phone"]?.toString() ?? '',
-    mobile: json["mobile"]?.toString() ?? '',
-    fax: json["fax"]?.toString() ?? '',
-    zoneNumber: json["zoneNumber"]?.toString() ?? '',
-    crNo: json["crNo"]?.toString() ?? '',
-    buildingNumber: json["buildingNumber"]?.toString() ?? '',
-    isActive: json["isActive"]?.toString() ?? '',
-    emailid: json["emailid"]?.toString() ?? '',
-    companyCode: json["companyCode"]?.toString() ?? '',
-    companyLogo: json["companyLogo"]?.toString() ?? '',
-    companyType: json["companyType"]?.toString() ?? '',
-    fssai: json["fssai"]?.toString() ?? '',
-    bankAccountName: json["bankAccountName"]?.toString() ?? '',
-    bankAccountNumber: json["bankAccountNumber"]?.toString() ?? '',
-    bankIfscCode: json["bankIfscCode"]?.toString() ?? '',
-    bankBranch: json["bankBranch"]?.toString() ?? '',
-    isTaxEnabled: json["isTaxEnabled"]?.toString() ?? '',
-    dbBackupPath: json["dbBackupPath"]?.toString() ?? '',
-    //transactionYear: json["transactionYear"],
-    upiId: json["upiId"]?.toString() ?? '',
-  );
+  factory GetAllCompanyModel.fromJson(Map<String, dynamic> json) =>
+      GetAllCompanyModel(
+        companyId: json["companyId"] is int
+            ? json["companyId"]
+            : int.tryParse('${json["companyId"]}') ?? 0,
+        companyName: json["companyName"]?.toString() ?? '',
+        taxRegistrationNo: json["taxRegistrationNo"]?.toString() ?? '',
+        address: json["address"]?.toString() ?? '',
+        street: json["street"]?.toString() ?? '',
+        city: json["city"]?.toString() ?? '',
+        country: json["country"]?.toString() ?? '',
+        stateProvince: json["stateProvince"]?.toString() ?? '',
+        pincode: json["pincode"]?.toString() ?? '',
+        phone: json["phone"]?.toString() ?? '',
+        mobile: json["mobile"]?.toString() ?? '',
+        fax: json["fax"]?.toString() ?? '',
+        zoneNumber: json["zoneNumber"]?.toString() ?? '',
+        crNo: json["crNo"]?.toString() ?? '',
+        buildingNumber: json["buildingNumber"]?.toString() ?? '',
+        isActive: json["isActive"]?.toString() ?? '',
+        emailid: json["emailid"]?.toString() ?? '',
+        companyCode: json["companyCode"]?.toString() ?? '',
+        companyLogo: json["companyLogo"]?.toString() ?? '',
+        companyType: json["companyType"]?.toString() ?? '',
+        fssai: json["fssai"]?.toString() ?? '',
+        bankAccountName: json["bankAccountName"]?.toString() ?? '',
+        bankAccountNumber: json["bankAccountNumber"]?.toString() ?? '',
+        bankIfscCode: json["bankIfscCode"]?.toString() ?? '',
+        bankBranch: json["bankBranch"]?.toString() ?? '',
+        isTaxEnabled: json["isTaxEnabled"]?.toString() ?? '',
+        dbBackupPath: json["dbBackupPath"]?.toString() ?? '',
+        //transactionYear: json["transactionYear"],
+        // GetCompany has been deployed with different names for the UPI/QR value
+        // across environments. Normalise them into one printable payment ID.
+        upiId: (json["upiId"] ??
+                json["upiID"] ??
+                json["UPIId"] ??
+                json["upi"] ??
+                json["qrCode"] ??
+                json["qrCodeData"] ??
+                '')
+            .toString(),
+      );
 
   Map<String, dynamic> toJson() => {
-    "companyId": companyId,
-    "companyName": companyName,
-    "taxRegistrationNo": taxRegistrationNo,
-    "address": address,
-    "street": street,
-    "city": city,
-    "country": country,
-    "stateProvince": stateProvince,
-    "pincode": pincode,
-    "phone": phone,
-    "mobile": mobile,
-    "fax": fax,
-    "zoneNumber": zoneNumber,
-    "crNo": crNo,
-    "buildingNumber": buildingNumber,
-    "isActive": isActive,
-    "emailid": emailid,
-    "companyCode": companyCode,
-    "companyLogo": companyLogo,
-    "companyType": companyType,
-    "fssai": fssai,
-    "bankAccountName": bankAccountName,
-    "bankAccountNumber": bankAccountNumber,
-    "bankIfscCode": bankIfscCode,
-    "bankBranch": bankBranch,
-    "isTaxEnabled": isTaxEnabled,
-    "dbBackupPath": dbBackupPath,
-    //"transactionYear": transactionYear,
-    "upiId": upiId,
-  };
+        "companyId": companyId,
+        "companyName": companyName,
+        "taxRegistrationNo": taxRegistrationNo,
+        "address": address,
+        "street": street,
+        "city": city,
+        "country": country,
+        "stateProvince": stateProvince,
+        "pincode": pincode,
+        "phone": phone,
+        "mobile": mobile,
+        "fax": fax,
+        "zoneNumber": zoneNumber,
+        "crNo": crNo,
+        "buildingNumber": buildingNumber,
+        "isActive": isActive,
+        "emailid": emailid,
+        "companyCode": companyCode,
+        "companyLogo": companyLogo,
+        "companyType": companyType,
+        "fssai": fssai,
+        "bankAccountName": bankAccountName,
+        "bankAccountNumber": bankAccountNumber,
+        "bankIfscCode": bankIfscCode,
+        "bankBranch": bankBranch,
+        "isTaxEnabled": isTaxEnabled,
+        "dbBackupPath": dbBackupPath,
+        //"transactionYear": transactionYear,
+        "upiId": upiId,
+      };
 }

@@ -44,19 +44,19 @@ import 'package:flutter/material.dart';
 import '../../../../model/cash_receipt_model.dart';
 import '../update_voucher.dart';
 import 'VoucherList.dart';
+import '../../../../../../core/services/thermal_printer_service.dart';
 
 class ReceiptList extends StatelessWidget {
   final int? clientId;
   final List<CashReceiptModel> receipts;
   final VoidCallback? onVoucherUpdated; // ✅ add this
 
-
-  const ReceiptList({super.key,
+  const ReceiptList({
+    super.key,
     required this.clientId,
     required this.receipts,
-  this.onVoucherUpdated,
+    this.onVoucherUpdated,
   });
-
 
   @override
   Widget build(BuildContext context) {
@@ -85,7 +85,6 @@ class ReceiptList extends StatelessWidget {
                   voucherNo: receipt.voucherNo,
                   voucherType: receipt.voucherType,
                   clientId: clientId,
-
                 ),
               ),
             );
@@ -102,10 +101,21 @@ class ReceiptList extends StatelessWidget {
             invoiceNo: receipt.payMode,
             invoiceDate: receipt.voucherDate,
             paidAmount: receipt.paidAmount,
+            onPrint: () async {
+              try {
+                await ThermalPrinterService().printCashReceipt(receipt);
+                if (context.mounted)
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      content: Text('Receipt sent to thermal printer.')));
+              } catch (error) {
+                if (context.mounted)
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Thermal print failed: $error')));
+              }
+            },
           ),
         );
       },
     );
   }
-
 }

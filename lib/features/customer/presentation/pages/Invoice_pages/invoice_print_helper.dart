@@ -36,8 +36,7 @@ class InvoicePrintHelper {
     MobileAppSalesInvoiceMaster invoice,
   ) async {
     final pdf = pw.Document();
-    final List<GetAllCompanyModel> companyList =
-        await GetCompanyListRepo().getStoredCompanyDetails();
+    final company = await _companyForInvoice(invoice.companyId);
     final Uint8List logoBytes = await rootBundle
         .load('assets/images/appLogo-removebg-preview.png')
         .then((value) => value.buffer.asUint8List());
@@ -64,122 +63,112 @@ class InvoicePrintHelper {
       return row;
     }).toList();
 
-    final company = companyList.isNotEmpty ? companyList.first : null;
-    final bool showPaidAmount =
-        invoice.payType.toUpperCase() != 'CREDIT' && invoice.paidAmount > 0;
-
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(24),
+        footer: (_) => _buildInvoiceFooter(invoice, company),
         build: (context) => [
-          pw.SizedBox(
-            height: 130,
-            child: pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Column(
-                  children: [
-                    pw.SizedBox(height: 5),
-                    pw.Text(
-                      isTaxInvoice ? 'TAX INVOICE' : 'INVOICE',
-                      style: pw.TextStyle(
-                        fontSize: 28,
-                        fontWeight: pw.FontWeight.bold,
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Expanded(
+                flex: 6,
+                child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Row(children: [
+                        pw.SizedBox(
+                            height: 54,
+                            width: 70,
+                            child: pw.Image(logoImage, fit: pw.BoxFit.contain)),
+                        pw.SizedBox(width: 7),
+                        pw.Expanded(
+                            child: pw.Column(
+                                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                children: [
+                              pw.Text(company?.companyName ?? '',
+                                  style: pw.TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: pw.FontWeight.bold)),
+                              pw.Text(
+                                  [
+                                    company?.address,
+                                    company?.street,
+                                    company?.city,
+                                    company?.stateProvince,
+                                    company?.pincode
+                                  ]
+                                      .where((value) =>
+                                          value != null &&
+                                          value.trim().isNotEmpty)
+                                      .join(', '),
+                                  style: const pw.TextStyle(fontSize: 8)),
+                              pw.Text(
+                                  'Mobile : ${company?.mobile ?? ''}   GST No : ${company?.taxRegistrationNo ?? ''}',
+                                  style: const pw.TextStyle(fontSize: 8)),
+                            ])),
+                      ]),
+                      pw.SizedBox(height: 7),
+                      pw.Text('BILL TO :',
+                          style: pw.TextStyle(
+                              fontWeight: pw.FontWeight.bold, fontSize: 12)),
+                      pw.Container(
+                        padding: const pw.EdgeInsets.all(6),
+                        decoration: pw.BoxDecoration(border: pw.Border.all()),
+                        child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              pw.Text(invoice.clientName,
+                                  style: pw.TextStyle(
+                                      fontWeight: pw.FontWeight.bold)),
+                              pw.Text('Mobile : ${invoice.mobile}'),
+                              pw.Text('Pay Type : ${invoice.payType}',
+                                  style: pw.TextStyle(
+                                      fontWeight: pw.FontWeight.bold)),
+                            ]),
                       ),
-                    ),
-                    pw.SizedBox(
-                      height: 80,
-                      width: 100,
-                      child: pw.Image(logoImage, fit: pw.BoxFit.contain),
-                    ),
-                    pw.SizedBox(height: 5),
-                  ],
-                ),
-                pw.Column(
-                  mainAxisAlignment: pw.MainAxisAlignment.start,
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.SizedBox(height: 5),
-                    pw.Text(
-                      'Customer Name: ${invoice.clientName}',
-                      style: const pw.TextStyle(fontSize: 12),
-                    ),
-                    pw.SizedBox(height: 5),
-                    pw.Text(
-                      'Driver: ${invoice.salesManName}',
-                      style: const pw.TextStyle(fontSize: 12),
-                    ),
-                    pw.SizedBox(height: 5),
-                    pw.Text(
-                      'Vehicle No: ${invoice.branchName}',
-                      style: const pw.TextStyle(fontSize: 12),
-                    ),
-                    pw.SizedBox(height: 5),
-                    pw.Text(
-                      'Invoice No: ${invoice.invoiceNo}',
-                      style: const pw.TextStyle(fontSize: 12),
-                    ),
-                    pw.SizedBox(height: 5),
-                    pw.Text(
-                      'Invoice Date: ${invoice.invoiceDate}',
-                      style: const pw.TextStyle(fontSize: 12),
-                    ),
-                    pw.SizedBox(height: 5),
-                    pw.Text(
-                      'Payment Type: ${invoice.payType}',
-                      style: const pw.TextStyle(fontSize: 12),
-                    ),
-                    if (isTaxInvoice) ...[
-                      pw.SizedBox(height: 5),
-                      pw.Text(
-                        'Invoice Type: Tax Invoice',
-                        style: const pw.TextStyle(fontSize: 12),
+                    ]),
+              ),
+              pw.SizedBox(width: 12),
+              pw.Expanded(
+                flex: 4,
+                child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.center,
+                    children: [
+                      pw.Text(isTaxInvoice ? 'TAX INVOICE' : 'SALES INVOICE',
+                          style: pw.TextStyle(
+                              fontSize: 16, fontWeight: pw.FontWeight.bold)),
+                      pw.SizedBox(height: 6),
+                      pw.Container(
+                        width: double.infinity,
+                        padding: const pw.EdgeInsets.all(6),
+                        decoration: pw.BoxDecoration(border: pw.Border.all()),
+                        child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              pw.Text('INVOICE DATE : ${invoice.invoiceDate}',
+                                  style: pw.TextStyle(
+                                      fontWeight: pw.FontWeight.bold)),
+                              pw.Text('INVOICE NO   : ${invoice.invoiceNo}',
+                                  style: pw.TextStyle(
+                                      fontWeight: pw.FontWeight.bold)),
+                            ]),
                       ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
+                      pw.SizedBox(height: 6),
+                      pw.BarcodeWidget(
+                          barcode: pw.Barcode.code128(),
+                          data: invoice.invoiceNo,
+                          width: 150,
+                          height: 32),
+                    ]),
+              ),
+            ],
           ),
-          pw.Divider(height: 3, color: PdfColors.grey300),
-          pw.SizedBox(height: 10),
-          if (company != null)
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      'Account Holder: ${company.bankAccountName}',
-                      style: const pw.TextStyle(fontSize: 12),
-                    ),
-                    pw.SizedBox(height: 5),
-                    pw.Text(
-                      'Account Number: ${company.bankAccountNumber}',
-                      style: const pw.TextStyle(fontSize: 12),
-                    ),
-                  ],
-                ),
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      'IFSC Code: ${company.bankIfscCode}',
-                      style: const pw.TextStyle(fontSize: 12),
-                    ),
-                    pw.SizedBox(height: 5),
-                    pw.Text(
-                      'Branch: ${company.bankBranch}',
-                      style: const pw.TextStyle(fontSize: 12),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          if (company != null) pw.SizedBox(height: 8),
-          if (company != null) pw.Divider(color: PdfColors.grey300),
+          pw.SizedBox(height: 4),
+          pw.Text('Salesman : ${invoice.salesManName}',
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 8),
           pw.TableHelper.fromTextArray(
             headers: [
               'Product',
@@ -206,6 +195,32 @@ class InvoicePrintHelper {
             ),
             cellStyle: const pw.TextStyle(fontSize: 10),
             cellAlignment: pw.Alignment.centerLeft,
+            headerAlignments: {
+              1: pw.Alignment.center,
+              2: pw.Alignment.centerRight,
+              3: pw.Alignment.centerRight,
+              4: pw.Alignment.centerRight,
+              5: pw.Alignment.center,
+              6: pw.Alignment.centerRight,
+              7: pw.Alignment.centerRight,
+              if (isTaxInvoice) 8: pw.Alignment.centerRight,
+              if (isTaxInvoice) 9: pw.Alignment.centerRight,
+              if (isTaxInvoice) 10: pw.Alignment.centerRight,
+              if (isTaxInvoice) 11: pw.Alignment.centerRight,
+            },
+            cellAlignments: {
+              1: pw.Alignment.center,
+              2: pw.Alignment.centerRight,
+              3: pw.Alignment.centerRight,
+              4: pw.Alignment.centerRight,
+              5: pw.Alignment.center,
+              6: pw.Alignment.centerRight,
+              7: pw.Alignment.centerRight,
+              if (isTaxInvoice) 8: pw.Alignment.centerRight,
+              if (isTaxInvoice) 9: pw.Alignment.centerRight,
+              if (isTaxInvoice) 10: pw.Alignment.centerRight,
+              if (isTaxInvoice) 11: pw.Alignment.centerRight,
+            },
             columnWidths: {
               0: const pw.FlexColumnWidth(3),
               1: const pw.FlexColumnWidth(2),
@@ -225,64 +240,6 @@ class InvoicePrintHelper {
               color: PdfColors.grey300,
             ),
           ),
-          pw.SizedBox(height: 20),
-          pw.Container(
-            alignment: pw.Alignment.centerRight,
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                _summaryLine('Total', invoice.totalAmount.toStringAsFixed(2)),
-                if (invoice.totalDiscountVal > 0) ...[
-                  pw.SizedBox(height: 5),
-                  _summaryLine(
-                    'Discount',
-                    invoice.totalDiscountVal.toStringAsFixed(2),
-                  ),
-                ],
-                if (isTaxInvoice) ...[
-                  pw.SizedBox(height: 5),
-                  _summaryLine(
-                    'Taxable',
-                    invoice.totalTaxableAmount.toStringAsFixed(2),
-                  ),
-                  pw.SizedBox(height: 5),
-                  _summaryLine(
-                    'SGST',
-                    invoice.totalSgstAmount.toStringAsFixed(2),
-                  ),
-                  pw.SizedBox(height: 5),
-                  _summaryLine(
-                    'CGST',
-                    invoice.totalCgstAmount.toStringAsFixed(2),
-                  ),
-                ],
-                if (invoice.roundOf != 0) ...[
-                  pw.SizedBox(height: 5),
-                  _summaryLine('Round Off', invoice.roundOf.toStringAsFixed(2)),
-                ],
-                pw.SizedBox(height: 5),
-                _summaryLine('Net Total', invoice.netTotal.toStringAsFixed(2)),
-                if (showPaidAmount) ...[
-                  pw.SizedBox(height: 5),
-                  _summaryLine(
-                    'Paid Amount',
-                    invoice.paidAmount.toStringAsFixed(2),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          pw.SizedBox(height: 40),
-          pw.Center(
-            child: pw.Text(
-              'Thank you for your business!',
-              style: pw.TextStyle(
-                fontSize: 14,
-                fontStyle: pw.FontStyle.italic,
-                color: PdfColors.grey600,
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -293,26 +250,163 @@ class InvoicePrintHelper {
     return file;
   }
 
-  static pw.Widget _summaryLine(String label, String value) {
-    return pw.Row(
-      mainAxisSize: pw.MainAxisSize.min,
-      children: [
-        pw.SizedBox(
-          width: 100,
-          child: pw.Text(
-            label,
+  static pw.Widget _buildInvoiceFooter(
+    MobileAppSalesInvoiceMaster invoice,
+    GetAllCompanyModel? company,
+  ) {
+    return pw.Container(
+      margin: const pw.EdgeInsets.only(top: 14),
+      padding: const pw.EdgeInsets.all(9),
+      decoration: pw.BoxDecoration(
+        border: pw.Border.all(width: 0.8, color: PdfColors.black),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            'Flash : PLEASE OBTAIN THE CASH RECEIPT AGAINST CASH PAYMENT',
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11),
+          ),
+          pw.Divider(color: PdfColors.black),
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Expanded(
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text('Items : ${invoice.details.length}',
+                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                    pw.SizedBox(height: 28),
+                    pw.Text('Customer Balance : 0.00',
+                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                  ],
+                ),
+              ),
+              if (company != null && company.upiId.trim().isNotEmpty)
+                pw.Column(
+                  children: [
+                    pw.Text('SCAN & PAY :',
+                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                    pw.SizedBox(height: 4),
+                    pw.BarcodeWidget(
+                      barcode: pw.Barcode.qrCode(),
+                      data: _upiPaymentUri(company, invoice),
+                      width: 72,
+                      height: 72,
+                    ),
+                  ],
+                ),
+              pw.SizedBox(width: 18),
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
+                children: [
+                  pw.Text(
+                      'Sub Total : ${invoice.totalAmount.toStringAsFixed(2)}'),
+                  pw.Text(
+                      'Discount : ${invoice.totalDiscountVal.toStringAsFixed(2)}'),
+                  pw.Text('Round Off : ${invoice.roundOf.toStringAsFixed(2)}'),
+                  pw.SizedBox(height: 8),
+                  pw.Text(
+                    'GRAND TOTAL : ${invoice.netTotal.toStringAsFixed(2)}',
+                    style: pw.TextStyle(
+                        fontWeight: pw.FontWeight.bold, fontSize: 12),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          pw.Divider(color: PdfColors.black),
+          pw.Text(
+            'Amount in Words : INR ${invoice.netTotal.toStringAsFixed(2)} Only',
             style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
           ),
-        ),
-        pw.SizedBox(
-          width: 3,
-          child: pw.Text(
-            ':',
-            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+          pw.Divider(color: PdfColors.black),
+          if (company != null)
+            pw.Row(
+              children: [
+                pw.Expanded(
+                    child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                      pw.Text('BANK: ${company.bankAccountName}',
+                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                      pw.Text('IFSC CODE: ${company.bankIfscCode}',
+                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                    ])),
+                pw.Expanded(
+                    child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                      pw.Text('A/C NO.: ${company.bankAccountNumber}',
+                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                      pw.Text('BRANCH: ${company.bankBranch}',
+                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                    ])),
+              ],
+            ),
+          pw.Divider(color: PdfColors.black),
+          pw.Text(
+              'Declaration : Goods once sold will not be taken back or exchanged.',
+              style: const pw.TextStyle(fontSize: 9)),
+          pw.Text(
+              '1) Interest will be charged if payment is not made within due days.',
+              style: const pw.TextStyle(fontSize: 9)),
+          pw.Text(
+              '2) We are not responsible for breakage and shortage in transit.',
+              style: const pw.TextStyle(fontSize: 9)),
+          pw.SizedBox(height: 12),
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text('E. & O.E.',
+                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+              pw.Column(children: [
+                pw.Text('For ${company?.companyName ?? ''}',
+                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                pw.Text('Authorised Signatory',
+                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+              ]),
+            ],
           ),
-        ),
-        pw.Text('  $value'),
-      ],
+        ],
+      ),
     );
+  }
+
+  static String _upiPaymentUri(
+    GetAllCompanyModel company,
+    MobileAppSalesInvoiceMaster invoice,
+  ) {
+    final params = {
+      'pa': company.upiId.trim(),
+      'pn': company.companyName,
+      'am': invoice.netTotal.toStringAsFixed(2),
+      'cu': 'INR',
+      'tn': 'Invoice ${invoice.invoiceNo}',
+    };
+    return Uri(
+      scheme: 'upi',
+      host: 'pay',
+      queryParameters: params,
+    ).toString();
+  }
+
+  /// Prefer the current detail response for printable payment information.
+  /// If printing offline, the last successfully cached company data remains
+  /// available instead.
+  static Future<GetAllCompanyModel?> _companyForInvoice(int companyId) async {
+    final repository = GetCompanyListRepo();
+    try {
+      final refreshed = await repository.refreshCompanyDetails(companyId);
+      if (refreshed != null) return refreshed;
+    } catch (_) {
+      // Fall back to locally cached company details when the API is offline.
+    }
+    final cached = await repository.getStoredCompanyDetails();
+    for (final company in cached) {
+      if (company.companyId == companyId) return company;
+    }
+    return null;
   }
 }
