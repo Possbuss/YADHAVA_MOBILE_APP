@@ -37,6 +37,10 @@ class ApiConstants {
 
   static const String mobileAppInvoices =
       "MobileAppSales/GetMobileAppSalesInvoiceAll?";
+  static const String todayRouteStatus =
+      'MobileAppSales/GetMobileAppTodayRouteStatus?';
+  static const String markTodayRouteVisit =
+      'MobileAppSales/MarkMobileAppRouteVisit';
 
   static const String invoice =
       "MobileAppSales/GetMobileAppSalesRegisterDetails?";

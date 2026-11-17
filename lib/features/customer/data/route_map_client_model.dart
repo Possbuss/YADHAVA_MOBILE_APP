@@ -8,6 +8,9 @@ class RouteMapClientModel {
   final String profilePicUrl;
   final double latitude;
   final double longitude;
+  final String status;
+  final String activityType;
+  final String activityTime;
 
   const RouteMapClientModel({
     required this.clientId,
@@ -19,6 +22,9 @@ class RouteMapClientModel {
     required this.profilePicUrl,
     required this.latitude,
     required this.longitude,
+    this.status = '',
+    this.activityType = '',
+    this.activityTime = '',
   });
 
   factory RouteMapClientModel.fromJson(Map<String, dynamic> json) {
@@ -41,6 +47,9 @@ class RouteMapClientModel {
       latitude: _readDouble(_readValue(json, const ['latitude', 'Latitude'])),
       longitude:
           _readDouble(_readValue(json, const ['longitude', 'Longitude'])),
+      status: _readString(json, const ['status', 'Status']),
+      activityType: _readString(json, const ['activityType', 'ActivityType']),
+      activityTime: _readString(json, const ['activityTime', 'ActivityTime']),
     );
   }
 

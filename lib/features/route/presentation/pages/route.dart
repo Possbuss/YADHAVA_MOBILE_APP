@@ -20,6 +20,7 @@ class RoutePage extends StatefulWidget {
 class _RoutePageState extends State<RoutePage> {
   final GetLoginRepo userRepo = GetLoginRepo();
   bool isDataFetched = false;
+  String _query = '';
 
   int? companyId;
   int? vehicleId;
@@ -77,23 +78,24 @@ class _RoutePageState extends State<RoutePage> {
                 ),
               );
         },
-        child: const Scaffold(
+        child: Scaffold(
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(height: 40),
               Padding(
-                padding: EdgeInsets.all(16),
-                child: RouteSearchBar(),
-              ),
-              SizedBox(height: 10),
-              Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16.0),
                 child: AdminSectionHeader(title: "Route history"),
               ),
-              SizedBox(height: 10),
+              SizedBox(height: 14),
+              Padding(
+                padding: EdgeInsets.all(16),
+                child: RouteSearchBar(
+                  onChanged: (value) => setState(() => _query = value),
+                ),
+              ),
               Expanded(
-                child: RouteListView(),
+                child: RouteListView(query: _query),
               ),
             ],
           ),

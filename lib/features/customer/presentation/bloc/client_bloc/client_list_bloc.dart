@@ -140,7 +140,11 @@ class ClientListBloc extends Bloc<ClientListEvent, ClientListState> {
         await db.updateClientSyncDateStamp(DateTime.now());
 
         _allClients = allClients;
-        emit(ClientListLoaded(clientList: allClients, locations: const {}));
+        emit(ClientListLoaded(
+          clientList: allClients,
+          locations: const {},
+          hasCurrentBalances: true,
+        ));
       } else {
         emit(ClientListError(
             message:
@@ -196,7 +200,11 @@ class ClientListBloc extends Bloc<ClientListEvent, ClientListState> {
           await db.updateClientSyncDateStamp(DateTime.now());
 
           _allClients = allClients;
-          emit(ClientListLoaded(clientList: allClients, locations: const {}));
+          emit(ClientListLoaded(
+            clientList: allClients,
+            locations: const {},
+            hasCurrentBalances: true,
+          ));
         } else {
           emit(ClientListError(
               message:
@@ -295,11 +303,17 @@ class ClientListBloc extends Bloc<ClientListEvent, ClientListState> {
     ClientListSearchEvent event,
     Emitter<ClientListState> emit,
   ) async {
+    // Preserve the balance source before publishing the transient loading
+    // state. Reading `state` after that emission loses the loaded metadata.
+    final bool hasCurrentBalances = state is ClientListLoaded
+        ? (state as ClientListLoaded).hasCurrentBalances
+        : false;
     emit(ClientListSearchLoading()); // Emit a loading state for search
     try {
       final query = event.query.trim().toLowerCase();
-      final filteredClients = _allClients.where((client) {
-        return (client.name?.toLowerCase() ?? '').contains(query) ||
+      final filteredClients = <ClientModel>[];
+      for (final client in _allClients) {
+        final matches = (client.name?.toLowerCase() ?? '').contains(query) ||
             (client.contactPersonName?.toLowerCase() ?? '').contains(query) ||
             (client.companyId?.toString() ?? '').contains(query) ||
             (client.id?.toString() ?? '').contains(query) ||
@@ -308,11 +322,13 @@ class ClientListBloc extends Bloc<ClientListEvent, ClientListState> {
             (client.mobile ?? '').contains(query) ||
             (client.createdDate ?? '').contains(query) ||
             (client.clientSortOrder ?? '').toString().contains(query);
-      }).toList();
+        if (matches) filteredClients.add(client);
+      }
 
       emit(ClientListLoaded(
           clientList: filteredClients,
-          locations: const {})); // Emit filtered list
+          locations: const {},
+          hasCurrentBalances: hasCurrentBalances)); // Emit filtered list
     } catch (ex) {
       emit(ClientListError(
           message: 'An error occurred during search: ${ex.toString()}'));
@@ -346,6 +362,7 @@ class ClientListBloc extends Bloc<ClientListEvent, ClientListState> {
           emit(ClientListLoaded(
             clientList: loadedState.clientList,
             locations: updatedLocations,
+            hasCurrentBalances: loadedState.hasCurrentBalances,
           ));
         }
       }

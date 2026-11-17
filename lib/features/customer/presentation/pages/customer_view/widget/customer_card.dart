@@ -10,6 +10,7 @@ class CustomerCard extends StatelessWidget {
   final String hotelName;
   final String location;
   final String currentBalance;
+  final String balanceLabel;
   final String isActive;
   final String createdDate;
   final double? latitude;
@@ -31,6 +32,7 @@ class CustomerCard extends StatelessWidget {
     required this.hotelName,
     required this.location,
     required this.currentBalance,
+    required this.balanceLabel,
     required this.isActive,
     required this.createdDate,
     required this.latitude,
@@ -410,8 +412,8 @@ class CustomerCard extends StatelessWidget {
         TextButton.icon(
           onPressed: onTap1,
           icon: const Icon(Icons.receipt_long, color: Colors.white),
-          label: const Text(
-            'Statement',
+          label: Text(
+            balanceLabel,
             style: TextStyle(color: Colors.white),
           ),
         ),

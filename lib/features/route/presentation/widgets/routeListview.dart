@@ -42,7 +42,6 @@
 //   }
 // }
 
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/constants/color.dart';
@@ -51,7 +50,9 @@ import '../pages/route_details/route_details.dart';
 import 'listTile.dart';
 
 class RouteListView extends StatelessWidget {
-  const RouteListView({super.key});
+  final String query;
+
+  const RouteListView({super.key, this.query = ''});
 
   @override
   Widget build(BuildContext context) {
@@ -62,7 +63,12 @@ class RouteListView extends StatelessWidget {
         } else if (state is RouteHistoryLoaded) {
           return SingleChildScrollView(
             child: Column(
-              children: state.routeHistory.map((history) {
+              children: state.routeHistory.where((history) {
+                final text =
+                    '${history.routeDay} ${history.salesManName} ${history.routeDate}'
+                        .toLowerCase();
+                return text.contains(query.trim().toLowerCase());
+              }).map((history) {
                 return AdminShopListTile(
                   onTap: () {
                     Navigator.push(
@@ -78,8 +84,8 @@ class RouteListView extends StatelessWidget {
                     );
                   },
                   title: history.routeDay,
-                  subtitle:''
-                  "${history.salesManName} \n${history.routeDate}",
+                  subtitle: ''
+                      "${history.salesManName} \n${history.routeDate}",
                 );
               }).toList(),
             ),

@@ -19,7 +19,7 @@ class BottomNavBar extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.3),
+            color: Colors.black.withValues(alpha: 0.3),
             blurRadius: 10,
             offset: const Offset(0, -2),
           ),
@@ -33,25 +33,39 @@ class BottomNavBar extends StatelessWidget {
         child: BottomAppBar(
           color: Colors.transparent,
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _buildNavItem(
-                image: icons.home,
-                label: 'Home',
-                isActive: activeIndex == 0,
-                onTap: () => onTap(0),
+              Expanded(
+                child: _buildNavItem(
+                  image: icons.home,
+                  label: 'Home',
+                  isActive: activeIndex == 0,
+                  onTap: () => onTap(0),
+                ),
               ),
-              _buildNavItem(
-                image: icons.customer,
-                label: 'Customer',
-                isActive: activeIndex == 1,
-                onTap: () => onTap(1),
+              Expanded(
+                child: _buildNavItem(
+                  image: icons.customer,
+                  label: 'Customer',
+                  isActive: activeIndex == 1,
+                  onTap: () => onTap(1),
+                ),
               ),
-              _buildNavItem(
-                image: icons.route,
-                label: 'Route',
-                isActive: activeIndex == 2,
-                onTap: () => onTap(2),
+              const SizedBox(width: 58),
+              Expanded(
+                child: _buildNavItem(
+                  image: icons.route,
+                  label: 'Today Route',
+                  isActive: activeIndex == 2,
+                  onTap: () => onTap(2),
+                ),
+              ),
+              Expanded(
+                child: _buildNavItem(
+                  image: icons.route,
+                  label: 'Route',
+                  isActive: activeIndex == 3,
+                  onTap: () => onTap(3),
+                ),
               ),
             ],
           ),
@@ -66,30 +80,32 @@ class BottomNavBar extends StatelessWidget {
     required bool isActive,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
+    return InkWell(
       onTap: onTap,
       child: SizedBox(
-        height: 50,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Image.asset(
-              image,
-              fit: BoxFit.contain,
-              width: 25,
-              height: 25,
-              color: isActive ? Colour.pDeepLightBlue : Colour.SoftGray,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
+        height: 62,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.asset(
+                image,
+                fit: BoxFit.contain,
+                width: 25,
+                height: 25,
                 color: isActive ? Colour.pDeepLightBlue : Colour.SoftGray,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
               ),
-            ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  color: isActive ? Colour.pDeepLightBlue : Colour.SoftGray,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

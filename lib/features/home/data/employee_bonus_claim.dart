@@ -14,16 +14,34 @@ class EmployeeBonusBalance {
   });
 
   factory EmployeeBonusBalance.fromJson(Map<String, dynamic> json) {
-    double value(String key) =>
-        double.tryParse(
-            (json[key] ?? json[_pascalCase(key)] ?? 0).toString()) ??
-        0;
+    double value(List<String> keys) {
+      for (final key in keys) {
+        final raw = json[key] ?? json[_pascalCase(key)];
+        if (raw == null) continue;
+        final parsed = double.tryParse(raw.toString());
+        if (parsed != null) return parsed;
+      }
+      return 0;
+    }
+
+    final salaryBalance =
+        value(const ['salaryBalance', 'salaryAvailable', 'availableSalary']);
+    final bonusBalance =
+        value(const ['bonusBalance', 'bonusAvailable', 'availableBonus']);
+    final totalBalance =
+        value(const ['totalBalance', 'totalAvailable', 'availableTotal']);
+
     return EmployeeBonusBalance(
-      salaryAccrued: value('salaryAccrued'),
-      bonusAccrued: value('bonusAccrued'),
-      salaryBalance: value('salaryBalance'),
-      bonusBalance: value('bonusBalance'),
-      totalBalance: value('totalBalance'),
+      // The web claim screen uses the weekly/available names while older
+      // mobile responses use accrued/balance. Support both contracts.
+      salaryAccrued:
+          value(const ['salaryAccrued', 'weeklySalaryEarned', 'salaryEarned']),
+      bonusAccrued:
+          value(const ['bonusAccrued', 'weeklyBonusEarned', 'bonusEarned']),
+      salaryBalance: salaryBalance,
+      bonusBalance: bonusBalance,
+      totalBalance:
+          totalBalance == 0 ? salaryBalance + bonusBalance : totalBalance,
     );
   }
 }

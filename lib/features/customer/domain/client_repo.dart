@@ -86,4 +86,33 @@ class GetClientListRepo {
           'Failed to fetch getClientListInActive list: ${ex.toString()}');
     }
   }
+
+  Future<Response?> getTodayRouteStatus(
+    int companyId,
+    int routeId,
+    DateTime date,
+  ) async {
+    final token = await session.tokenExpired();
+    final routeDate = date.toIso8601String().split('T').first;
+    return apiQuery.getQuery(
+      '${ApiConstants.todayRouteStatus}companyId=$companyId&routeId=$routeId&date=$routeDate',
+      token,
+    );
+  }
+
+  Future<Response?> markTodayRouteVisit({
+    required int companyId,
+    required int routeId,
+    required int clientId,
+    required int employeeId,
+  }) async {
+    final token = await session.tokenExpired();
+    return apiQuery.postQuery(ApiConstants.markTodayRouteVisit, token, {
+      'companyId': companyId,
+      'routeId': routeId,
+      'clientId': clientId,
+      'employeeId': employeeId,
+      'remarks': '',
+    });
+  }
 }

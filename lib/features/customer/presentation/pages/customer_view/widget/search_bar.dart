@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 class CustomerSearchBar extends StatelessWidget {
   final TextEditingController controller;
-  final Function(String) onChanged;
+  final ValueChanged<String> onChanged;
   const CustomerSearchBar(
       {super.key, required this.controller, required this.onChanged});
 

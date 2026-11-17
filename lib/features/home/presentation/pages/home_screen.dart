@@ -39,6 +39,7 @@ import '../../../profile/data/mobile_app_user_profile.dart';
 import '../../../profile/domain/mobile_app_user_profile_repo.dart';
 import '../../../profile/presentation/pages/edit_profile_page.dart';
 import '../../../printer/presentation/printer_settings_page.dart';
+import '../../../settings/presentation/center_action_settings_page.dart';
 import 'bonus_salary_page.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -468,6 +469,23 @@ class _HomeScreenState extends State<HomeScreen> {
                         context,
                         MaterialPageRoute(
                           builder: (_) => const PrinterSettingsPage(),
+                        ),
+                      );
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.add_circle_outline,
+                        color: Colors.white),
+                    title: const Text('Center + button',
+                        style: TextStyle(color: Colors.white)),
+                    subtitle: const Text('Choose its default action',
+                        style: TextStyle(color: Colors.white70, fontSize: 12)),
+                    onTap: () async {
+                      Navigator.pop(context);
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const CenterActionSettingsPage(),
                         ),
                       );
                     },

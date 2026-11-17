@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
 class RouteSearchBar extends StatelessWidget {
-  const RouteSearchBar({super.key});
+  final ValueChanged<String>? onChanged;
+
+  const RouteSearchBar({super.key, this.onChanged});
 
   @override
   Widget build(BuildContext context) {
     return TextFormField(
+      onChanged: onChanged,
       style: const TextStyle(
           color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500),
       cursorColor: const Color(0xffC3A6FF),

@@ -5,6 +5,9 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../util/local_db_helper.dart';
+import '../../features/customer/data/client_model.dart';
+import '../../features/customer/domain/client_repo.dart';
 import '../../features/customer/model/cash_receipt_model.dart';
 import '../../features/customer/model/mobile_app_sales_Invoice_all.dart';
 import '../../features/splash/data/getall_company_model.dart';
@@ -232,6 +235,11 @@ class ThermalPrinterService {
             width: PosTextSize.size1)));
     bytes.addAll(generator.text('Payment: ${invoice.payType}',
         styles: const PosStyles(align: PosAlign.right)));
+    final balance = await _balanceForInvoice(invoice);
+    bytes.addAll(generator.text(
+      '${balance.label}: Rs ${_formatAmount(balance.amount)}',
+      styles: const PosStyles(align: PosAlign.right),
+    ));
     final company = await _companyFor(invoice.companyId);
     if (company != null) {
       bytes.addAll(generator.text('-' * 32));
@@ -255,6 +263,46 @@ class ThermalPrinterService {
         styles: const PosStyles(align: PosAlign.center)));
     bytes.addAll(generator.feed(1));
     return bytes;
+  }
+
+  /// Prefer the live customer-list balance for an online print. If that
+  /// request is unavailable, printing still works with the cached balance and
+  /// labels it accurately as a previous balance.
+  Future<_InvoiceBalance> _balanceForInvoice(
+    MobileAppSalesInvoiceMaster invoice,
+  ) async {
+    try {
+      final response = await GetClientListRepo().getClientListAllRepo(
+        invoice.companyId,
+        invoice.routeId,
+        0,
+      );
+      final data = response?.data;
+      if (response != null &&
+          (response.statusCode == 200 || response.statusCode == 201) &&
+          data is List<dynamic>) {
+        for (final item in data) {
+          if (item is Map<String, dynamic>) {
+            final client = ClientModel.fromJson(item);
+            if (client.id == invoice.clientId) {
+              return _InvoiceBalance(
+                label: 'Current Balance',
+                amount: client.amount ?? 0,
+              );
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // The saved amount below is deliberately used for offline printing.
+    }
+
+    final cachedCustomer =
+        await LocalDbHelper().getClientById(invoice.clientId);
+    return _InvoiceBalance(
+      label: 'Previous Balance',
+      amount: cachedCustomer?.amount ?? 0,
+    );
   }
 
   Future<GetAllCompanyModel?> _companyFor(int companyId) async {
@@ -287,6 +335,13 @@ class ThermalPrinterService {
           'tn': 'Invoice ${invoice.invoiceNo}',
         },
       ).toString();
+}
+
+class _InvoiceBalance {
+  final String label;
+  final double amount;
+
+  const _InvoiceBalance({required this.label, required this.amount});
 }
 
 class PrinterDevice {

@@ -47,8 +47,6 @@ class _CustomerViewState extends State<CustomerView> {
       context.read<ClientListBloc>().add(const ClientListGetEvent());
 
       //context.read<LastInvoiceBloc>().add(LastInvoiceEvent());
-    } else {
-      print("❌ Failed to fetch user data.");
     }
   }
 
@@ -59,6 +57,17 @@ class _CustomerViewState extends State<CustomerView> {
   String _getFromDate(int daysAgo) {
     return DateFormat('yyyy-MM-dd')
         .format(DateTime.now().subtract(Duration(days: daysAgo)));
+  }
+
+  Future<void> _openCreateCustomer() async {
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (context) => CustomerCreate()),
+    );
+    if (!mounted) return;
+    if (result == true) {
+      context.read<ClientListBloc>().add(const ClientListGetEvent());
+    }
   }
 
   @override
@@ -79,9 +88,10 @@ class _CustomerViewState extends State<CustomerView> {
                   context
                       .read<ClientListBloc>()
                       .add(ClientListSearchEvent(value));
+                  return;
                 },
               ),
-              allCustomers(),
+              allCustomers(onAdd: _openCreateCustomer),
 
               ///heading text
               CustomerCardList(
@@ -93,26 +103,6 @@ class _CustomerViewState extends State<CustomerView> {
             ],
           ),
         ),
-      ),
-      // floatingActionButtonLocation: FloatingActionButtonLocation.endDocked,
-      floatingActionButton: Padding(
-        padding: const EdgeInsets.only(right: 15.0),
-        child: FloatingActionButton(
-            elevation: 5,
-            foregroundColor: Colors.white,
-            backgroundColor: const Color(0xff703BF7),
-            onPressed: () async {
-              final result = await Navigator.push(context,
-                  MaterialPageRoute(builder: (context) => CustomerCreate()));
-
-              if (!mounted) return; // ✅ guard context use
-              if (result == true) {
-                context.read<ClientListBloc>().add(const ClientListGetEvent());
-              }
-            },
-            child: const Icon(
-              Icons.add,
-            )),
       ),
     );
   }

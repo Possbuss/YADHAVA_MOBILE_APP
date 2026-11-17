@@ -462,7 +462,6 @@
 // }
 
 import 'dart:io';
-import 'dart:developer';
 
 import 'package:Yadhava/core/constants/api_constants.dart';
 import 'package:Yadhava/core/util/local_db_helper.dart';
@@ -520,7 +519,10 @@ class _CustomerCardListState extends State<CustomerCardList> {
   }
 
   Future<void> _refreshList() async {
-    context.read<ClientListBloc>().add(const ClientListGetEvent());
+    // A user-initiated refresh gets the server's latest outstanding balance.
+    context
+        .read<ClientListBloc>()
+        .add(const ClientListGetEvent(forceRefresh: true));
     await _loadSavedProfileImages();
   }
 
@@ -915,174 +917,164 @@ class _CustomerCardListState extends State<CustomerCardList> {
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: BlocListener<ClientListBloc, ClientListState>(
-        listenWhen: (previous, current) => current is ClientListLoaded,
-        listener: (context, state) {
-          if (state is ClientListLoaded) {
-            log("Customer List Loaded");
-          }
-        },
-        child: RefreshIndicator(
-          onRefresh: _refreshList,
-          child: BlocBuilder<ClientListBloc, ClientListState>(
-            builder: (context, state) {
-              if (state is ClientListLoading ||
-                  state is ClientListSearchLoading) {
-                return indicator();
-              } else if (state is ClientListLoaded) {
-                final clientList = state.clientList;
+      child: RefreshIndicator(
+        onRefresh: _refreshList,
+        child: BlocBuilder<ClientListBloc, ClientListState>(
+          builder: (context, state) {
+            if (state is ClientListLoading ||
+                state is ClientListSearchLoading) {
+              return indicator();
+            } else if (state is ClientListLoaded) {
+              final clientList = state.clientList;
 
-                if (clientList.isEmpty) {
-                  return const Center(
-                    child: Text(
-                      "No customers found",
-                      style: TextStyle(color: Colors.white, fontSize: 16),
-                    ),
-                  );
-                }
+              if (clientList.isEmpty) {
+                return const Center(
+                  child: Text(
+                    "No customers found",
+                    style: TextStyle(color: Colors.white, fontSize: 16),
+                  ),
+                );
+              }
 
-                return ListView.builder(
-                  itemCount: clientList.length,
-                  padding: const EdgeInsets.only(bottom: 10),
-                  itemBuilder: (context, index) {
-                    final client = clientList[index];
+              return ListView.builder(
+                itemCount: clientList.length,
+                padding: const EdgeInsets.only(bottom: 10),
+                itemBuilder: (context, index) {
+                  final client = clientList[index];
 
-                    if (!state.locations.containsKey(client.id.toString()) &&
-                        client.latitude != null &&
-                        client.longitude != null &&
-                        client.latitude != 0.0 &&
-                        client.longitude != 0.0) {
-                      context
-                          .read<ClientListBloc>()
-                          .add(FetchClientLocationEvent(
-                            clientId: client.id.toString(),
-                            latitude: client.latitude!.toDouble(),
-                            longitude: client.longitude!.toDouble(),
-                          ));
-                    }
+                  if (!state.locations.containsKey(client.id.toString()) &&
+                      client.latitude != null &&
+                      client.longitude != null &&
+                      client.latitude != 0.0 &&
+                      client.longitude != 0.0) {
+                    context.read<ClientListBloc>().add(FetchClientLocationEvent(
+                          clientId: client.id.toString(),
+                          latitude: client.latitude!.toDouble(),
+                          longitude: client.longitude!.toDouble(),
+                        ));
+                  }
 
-                    return GestureDetector(
-                      onTap: () async {
-                        final clientListBloc = context.read<ClientListBloc>();
+                  return GestureDetector(
+                    onTap: () async {
+                      final clientListBloc = context.read<ClientListBloc>();
+                      final navigator = Navigator.of(context);
+                      await Future.delayed(const Duration(seconds: 1));
+                      if (!mounted) return;
+
+                      await navigator.push(
+                        MaterialPageRoute(
+                          builder: (context) => SelectedItemList(
+                            client: client,
+                            partyId: client.id!,
+                          ),
+                        ),
+                      );
+
+                      if (!mounted) return;
+                      clientListBloc.add(const ClientListGetEvent());
+                    },
+                    child: CustomerCard(
+                      name: client.name ?? "",
+                      sortOrder: client.clientSortOrder,
+                      phoneNumber: client.mobile ?? "",
+                      hotelName: client.contactPersonName ?? "",
+                      createdDate: client.createdDate ?? "",
+                      isActive: client.isActive ?? "",
+                      latitude: client.latitude,
+                      longitude: client.longitude,
+
+                      /// both is interchanged but label not changed
+                      // name: client.contactPersonName ?? "",
+                      // hotelName: client.name ?? "",
+                      location:
+                          "${state.locations[client.id.toString()] ?? ""}${client.routeName ?? ""}",
+                      currentBalance: " ${formatRupees(client.amount ?? 0)}",
+                      balanceLabel: state.hasCurrentBalances
+                          ? 'Current Balance'
+                          : 'Previous Balance',
+                      avatarUrl: client.contactPersonName ?? '',
+                      profileImageUrl: _profileImageFor(client),
+                      profileImageIsLocal: _isLocalProfileImage(client),
+                      isUploadingImage: client.id != null &&
+                          _uploadingClientIds.contains(client.id),
+                      salesManName: client.salesmanName == null
+                          ? '${client.clientSortOrder}'
+                          : '${client.contactPersonName} [${client.clientSortOrder}]',
+                      onTap1: () async {
                         final navigator = Navigator.of(context);
-                        await Future.delayed(const Duration(seconds: 1));
-                        if (!mounted) return;
+                        LoginModel? storedResponse =
+                            await GetLoginRepo().getUserLoginResponse();
+                        if (!mounted || storedResponse == null) return;
 
-                        await navigator.push(
+                        navigator.push(
                           MaterialPageRoute(
-                            builder: (context) => SelectedItemList(
-                              client: client,
-                              partyId: client.id!,
-                            ),
+                              builder: (context) => CustomerStatement(
+                                    acId: client.id ?? "",
+                                    enddate: _getEndDate(),
+                                    fromdate: _getFromDate(15),
+                                    companyId: storedResponse.companyId,
+                                    clientName: client.contactPersonName ?? "",
+                                  )),
+                        );
+                      },
+                      onTap2: () async {
+                        final clientListBloc = context.read<ClientListBloc>();
+                        final result = await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) =>
+                                CustomerEdit(clientModel: client),
                           ),
                         );
 
-                        if (!mounted) return;
-                        clientListBloc.add(const ClientListGetEvent());
+                        if (!mounted) return; // ✅ guard context use
+                        if (result == true) {
+                          clientListBloc.add(const ClientListGetEvent());
+                        }
                       },
-                      child: CustomerCard(
-                        name: client.name ?? "",
-                        sortOrder: client.clientSortOrder,
-                        phoneNumber: client.mobile ?? "",
-                        hotelName: client.contactPersonName ?? "",
-                        createdDate: client.createdDate ?? "",
-                        isActive: client.isActive ?? "",
-                        latitude: client.latitude,
-                        longitude: client.longitude,
+                      onProfileTap: () => _showProfilePreview(client),
+                      onTap3: () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final String latitude =
+                            client.latitude?.toString() ?? "0";
+                        final String longitude =
+                            client.longitude?.toString() ?? "0";
 
-                        /// both is interchanged but label not changed
-                        // name: client.contactPersonName ?? "",
-                        // hotelName: client.name ?? "",
-                        location:
-                            "${state.locations[client.id.toString()] ?? ""}${client.routeName ?? ""}",
-                        currentBalance:
-                            " ${formatRupees(client.amount!.toDouble())}",
-                        avatarUrl: client.contactPersonName ?? '',
-                        profileImageUrl: _profileImageFor(client),
-                        profileImageIsLocal: _isLocalProfileImage(client),
-                        isUploadingImage: client.id != null &&
-                            _uploadingClientIds.contains(client.id),
-                        salesManName: client.salesmanName == null
-                            ? '${client.clientSortOrder}'
-                            : '${client.contactPersonName} [${client.clientSortOrder}]',
-                        onTap1: () async {
-                          final navigator = Navigator.of(context);
-                          LoginModel? storedResponse =
-                              await GetLoginRepo().getUserLoginResponse();
-                          if (!mounted || storedResponse == null) return;
-
-                          navigator.push(
-                            MaterialPageRoute(
-                                builder: (context) => CustomerStatement(
-                                      acId: client.id ?? "",
-                                      enddate: _getEndDate(),
-                                      fromdate: _getFromDate(15),
-                                      companyId: storedResponse.companyId,
-                                      clientName:
-                                          client.contactPersonName ?? "",
-                                    )),
-                          );
-                        },
-                        onTap2: () async {
-                          final clientListBloc = context.read<ClientListBloc>();
-                          final result = await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  CustomerEdit(clientModel: client),
-                            ),
+                        if (latitude.isNotEmpty && longitude.isNotEmpty) {
+                          final Uri googleMapsUri = Uri.parse(
+                            "https://www.google.com/maps/search/?api=1&query=$latitude,$longitude",
                           );
 
-                          if (!mounted) return; // ✅ guard context use
-                          if (result == true) {
-                            clientListBloc.add(const ClientListGetEvent());
-                          }
-                        },
-                        onProfileTap: () => _showProfilePreview(client),
-                        onTap3: () async {
-                          final messenger = ScaffoldMessenger.of(context);
-                          final String latitude =
-                              client.latitude?.toString() ?? "0";
-                          final String longitude =
-                              client.longitude?.toString() ?? "0";
-
-                          if (latitude.isNotEmpty && longitude.isNotEmpty) {
-                            final Uri googleMapsUri = Uri.parse(
-                              "https://www.google.com/maps/search/?api=1&query=$latitude,$longitude",
-                            );
-
-                            if (await canLaunchUrl(googleMapsUri)) {
-                              await launchUrl(googleMapsUri);
-                            } else {
-                              if (!mounted) return;
-                              messenger.showSnackBar(
-                                const SnackBar(
-                                    content:
-                                        Text("Unable to open Google Maps")),
-                              );
-                            }
+                          if (await canLaunchUrl(googleMapsUri)) {
+                            await launchUrl(googleMapsUri);
                           } else {
                             if (!mounted) return;
                             messenger.showSnackBar(
                               const SnackBar(
-                                  content: Text("Invalid coordinates")),
+                                  content: Text("Unable to open Google Maps")),
                             );
                           }
-                        },
-                      ),
-                    );
-                  },
-                );
-              } else if (state is ClientListError) {
-                return const Center(
-                  child: Text("Something Went Wrong",
-                      style: TextStyle(color: Colour.pWhite)),
-                );
-              } else {
-                return const SizedBox.shrink();
-              }
-            },
-          ),
+                        } else {
+                          if (!mounted) return;
+                          messenger.showSnackBar(
+                            const SnackBar(
+                                content: Text("Invalid coordinates")),
+                          );
+                        }
+                      },
+                    ),
+                  );
+                },
+              );
+            } else if (state is ClientListError) {
+              return const Center(
+                child: Text("Something Went Wrong",
+                    style: TextStyle(color: Colour.pWhite)),
+              );
+            } else {
+              return const SizedBox.shrink();
+            }
+          },
         ),
       ),
     );

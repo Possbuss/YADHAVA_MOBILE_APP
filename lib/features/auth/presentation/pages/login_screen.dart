@@ -184,9 +184,17 @@ class _LoginScreenState extends State<LoginScreen> {
                       .refreshCompanyDetails(state.response.companyId)
                       .catchError((_) => null),
                 );
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                  content: Text('Login successful'),
-                ));
+                // A floating snackbar leaves a clear visual gap from the
+                // bottom navigation. The home FAB is repositioned by the
+                // Scaffold while this snackbar is visible.
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Login successful'),
+                    behavior: SnackBarBehavior.floating,
+                    margin: EdgeInsets.all(16),
+                    duration: Duration(seconds: 3),
+                  ),
+                );
                 Future.delayed(const Duration(milliseconds: 200), () {
                   if (context.mounted) {
                     Navigator.pushAndRemoveUntil(
