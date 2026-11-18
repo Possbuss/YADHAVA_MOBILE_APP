@@ -201,6 +201,18 @@ class ThermalPrinterService {
     final profile = await CapabilityProfile.load();
     final generator = Generator(PaperSize.mm80, profile);
     final bytes = <int>[];
+    final company = await _companyFor(invoice.companyId);
+    if (company != null && company.companyName.trim().isNotEmpty) {
+      bytes.addAll(generator.text(
+        company.companyName,
+        styles: const PosStyles(
+          align: PosAlign.center,
+          bold: true,
+          height: PosTextSize.size1,
+          width: PosTextSize.size2,
+        ),
+      ));
+    }
     bytes.addAll(generator.text('SALES INVOICE',
         styles: const PosStyles(
             align: PosAlign.center,
@@ -240,7 +252,6 @@ class ThermalPrinterService {
       '${balance.label}: Rs ${_formatAmount(balance.amount)}',
       styles: const PosStyles(align: PosAlign.right),
     ));
-    final company = await _companyFor(invoice.companyId);
     if (company != null) {
       bytes.addAll(generator.text('-' * 32));
       if (company.bankAccountName.isNotEmpty) {
