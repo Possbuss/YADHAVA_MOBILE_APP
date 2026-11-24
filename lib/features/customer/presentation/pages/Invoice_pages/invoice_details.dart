@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:Yadhava/core/constants/color.dart';
+import 'package:Yadhava/core/services/invoice_balance_service.dart';
 import 'package:Yadhava/core/util/format_rupees.dart';
 import 'package:Yadhava/features/auth/data/login_model.dart';
 import 'package:Yadhava/features/auth/domain/login_repo.dart';
@@ -455,6 +456,7 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
     // Example data access, replace with your actual data sources
     final invoice = widget.invoiceModel; // Your invoice model
     final company = await _companyForPrint(invoice.companyId);
+    final balance = await InvoiceBalanceService.forInvoice(invoice);
     final List detailsList = details; // Your list of product details
     final String paymentType = widget.invoiceModel.payType;
     final double discount = double.tryParse(discountAmount.text) ?? 0;
@@ -677,7 +679,8 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                               style:
                                   pw.TextStyle(fontWeight: pw.FontWeight.bold)),
                           pw.SizedBox(height: 28),
-                          pw.Text('Customer Balance : 0.00',
+                          pw.Text(
+                              '${balance.label} : ${balance.amount.toStringAsFixed(2)}',
                               style:
                                   pw.TextStyle(fontWeight: pw.FontWeight.bold)),
                         ])),

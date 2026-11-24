@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:Yadhava/core/services/invoice_balance_service.dart';
 import 'package:Yadhava/features/customer/model/mobile_app_sales_Invoice_all.dart';
 import 'package:Yadhava/features/splash/data/getall_company_model.dart';
 import 'package:Yadhava/features/splash/domain/repository.dart';
@@ -37,6 +38,7 @@ class InvoicePrintHelper {
   ) async {
     final pdf = pw.Document();
     final company = await _companyForInvoice(invoice.companyId);
+    final balance = await InvoiceBalanceService.forInvoice(invoice);
     final Uint8List logoBytes = await rootBundle
         .load('assets/images/appLogo-removebg-preview.png')
         .then((value) => value.buffer.asUint8List());
@@ -67,7 +69,7 @@ class InvoicePrintHelper {
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(24),
-        footer: (_) => _buildInvoiceFooter(invoice, company),
+        footer: (_) => _buildInvoiceFooter(invoice, company, balance),
         build: (context) => [
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -253,6 +255,7 @@ class InvoicePrintHelper {
   static pw.Widget _buildInvoiceFooter(
     MobileAppSalesInvoiceMaster invoice,
     GetAllCompanyModel? company,
+    InvoiceBalance balance,
   ) {
     return pw.Container(
       margin: const pw.EdgeInsets.only(top: 14),
@@ -278,7 +281,8 @@ class InvoicePrintHelper {
                     pw.Text('Items : ${invoice.details.length}',
                         style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
                     pw.SizedBox(height: 28),
-                    pw.Text('Customer Balance : 0.00',
+                    pw.Text(
+                        '${balance.label} : ${balance.amount.toStringAsFixed(2)}',
                         style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
                   ],
                 ),
