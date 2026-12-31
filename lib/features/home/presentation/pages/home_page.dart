@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/color.dart';
+import '../../../../core/data/company_session.dart';
 import '../../../../core/services/center_action_service.dart';
 import '../../../../core/util/local_db_helper.dart';
 import '../../../auth/domain/login_repo.dart';
@@ -23,6 +24,7 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  final CompanySession _scope = CompanySession.require();
   int _activeIndex = 0;
   // Keep pages which were opened alive, but identify each by its purpose.
   // This prevents Flutter from reusing the old RoutePage state as the new
@@ -50,8 +52,47 @@ class _HomePageState extends State<HomePage> {
         : 0;
     _visitedPages.add(_activeIndex);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _offerInvoiceDraft();
+      _showLegacyRecovery().then((_) {
+        if (mounted && _scope.isCurrent) _offerInvoiceDraft();
+      });
     });
+  }
+
+  Future<void> _showLegacyRecovery() async {
+    try {
+      final notice = await _scope.run(
+        () => LocalDbHelper().hasLegacyRecoveryNotice(),
+      );
+      if (!mounted || !notice || !_scope.isCurrent) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Local data upgrade'),
+          content: const Text(
+            'Previous local data has been retained. Identifiable pending orders '
+            'were recovered for your login. Any older records whose ownership '
+            'cannot be verified are preserved separately and will not sync '
+            'under the wrong company. Contact POSBUSS support for recovery. '
+            'Do not uninstall the app or clear its storage.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (!mounted || !_scope.isCurrent) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Local upgrade needs review. Do not clear app data. Contact POSBUSS.',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _offerInvoiceDraft() async {
@@ -63,7 +104,6 @@ class _HomePageState extends State<HomePage> {
     }
 
     if (draft.client.companyId != login.companyId || draft.client.id == null) {
-      await draftStore.clear();
       return;
     }
 
@@ -121,8 +161,10 @@ class _HomePageState extends State<HomePage> {
   Future<void> _startNewInvoice() async {
     final login = await GetLoginRepo().getUserLoginResponse();
     if (!mounted || login == null) return;
-    final customers =
-        await LocalDbHelper().getClients(login.routeId, login.companyId);
+    final customers = await LocalDbHelper().getClients(
+      login.routeId,
+      login.companyId,
+    );
     if (!mounted) return;
     final customer = await showModalBottomSheet<ClientModel>(
       context: context,
@@ -142,8 +184,9 @@ class _HomePageState extends State<HomePage> {
               final client = customers[index - 1];
               return ListTile(
                 leading: const Icon(Icons.person_outline),
-                title:
-                    Text(client.name ?? client.contactPersonName ?? 'Customer'),
+                title: Text(
+                  client.name ?? client.contactPersonName ?? 'Customer',
+                ),
                 subtitle: Text(client.mobile ?? ''),
                 onTap: client.id == null
                     ? null
@@ -155,15 +198,17 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     if (!mounted || customer?.id == null) return;
-    await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => SelectedItemList(client: customer!, partyId: customer.id),
-    ));
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            SelectedItemList(client: customer!, partyId: customer.id),
+      ),
+    );
   }
 
   Future<void> _startNewCustomer() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const CustomerCreate()),
-    );
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const CustomerCreate()));
   }
 
   Future<void> _handleCenterAction() async {
@@ -174,18 +219,20 @@ class _HomePageState extends State<HomePage> {
     final selected = await showModalBottomSheet<CenterAction>(
       context: context,
       builder: (context) => SafeArea(
-        child: Wrap(children: [
-          ListTile(
-            leading: const Icon(Icons.receipt_long_outlined),
-            title: const Text('New invoice'),
-            onTap: () => Navigator.pop(context, CenterAction.newInvoice),
-          ),
-          ListTile(
-            leading: const Icon(Icons.person_add_alt_1_outlined),
-            title: const Text('New customer'),
-            onTap: () => Navigator.pop(context, CenterAction.newCustomer),
-          ),
-        ]),
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.receipt_long_outlined),
+              title: const Text('New invoice'),
+              onTap: () => Navigator.pop(context, CenterAction.newInvoice),
+            ),
+            ListTile(
+              leading: const Icon(Icons.person_add_alt_1_outlined),
+              title: const Text('New customer'),
+              onTap: () => Navigator.pop(context, CenterAction.newCustomer),
+            ),
+          ],
+        ),
       ),
     );
     if (!mounted || selected == null) return;
@@ -195,8 +242,9 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final selectedIndex =
-        _activeIndex >= 0 && _activeIndex < _pages.length ? _activeIndex : 0;
+    final selectedIndex = _activeIndex >= 0 && _activeIndex < _pages.length
+        ? _activeIndex
+        : 0;
     return Scaffold(
       // Keep tab state alive. Recreating HomeScreen on every tab tap reruns
       // its initial server refresh and replaces useful cached data with a

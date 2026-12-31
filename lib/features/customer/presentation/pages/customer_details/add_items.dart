@@ -15,7 +15,12 @@ class AddItemScreen extends StatefulWidget {
   final bool isEditScreen;
   final ProductMaster? items;
   final int? updateIndex;
-  const AddItemScreen({super.key,required this.isEditScreen,this.items,this.updateIndex});
+  const AddItemScreen({
+    super.key,
+    required this.isEditScreen,
+    this.items,
+    this.updateIndex,
+  });
 
   @override
   State<AddItemScreen> createState() => _AddItemScreenState();
@@ -24,7 +29,7 @@ class AddItemScreen extends StatefulWidget {
 class _AddItemScreenState extends State<AddItemScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  final TextEditingController qtyController = TextEditingController(text:'1');
+  final TextEditingController qtyController = TextEditingController(text: '1');
   final TextEditingController focController = TextEditingController(text: '0');
   final TextEditingController sellingController = TextEditingController();
   final TextEditingController totalController = TextEditingController();
@@ -48,22 +53,31 @@ class _AddItemScreenState extends State<AddItemScreen> {
     super.initState();
     context.read<AddItemBloc>().add(FetchItems());
 
-    qtyController.text= widget.isEditScreen ? widget.items!.quantity.toString() : '1';
-    focController.text= widget.isEditScreen ? widget.items!.foc.toString() : '0';
-    srtController.text= widget.isEditScreen ? widget.items!.srt.toString() : '0';
-    sellingController.text= widget.isEditScreen ? widget.items!.sellingPrice.toString() : '';
-    totalController.text= widget.isEditScreen ? widget.items!.totalRate.toString() : '';
+    qtyController.text = widget.isEditScreen
+        ? widget.items!.quantity.toString()
+        : '1';
+    focController.text = widget.isEditScreen
+        ? widget.items!.foc.toString()
+        : '0';
+    srtController.text = widget.isEditScreen
+        ? widget.items!.srt.toString()
+        : '0';
+    sellingController.text = widget.isEditScreen
+        ? widget.items!.sellingPrice.toString()
+        : '';
+    totalController.text = widget.isEditScreen
+        ? widget.items!.totalRate.toString()
+        : '';
     if (widget.isEditScreen) {
       itemInitialValue = widget.items!.productName;
       uomInitialValue = widget.items!.packingName;
       uomItems = [widget.items!.packingName];
       packingDescription = widget.items!.packingDescription;
       packingId = widget.items!.packingId.toString();
-      packingName  = widget.items!.packingName;
-      partNumber  = widget.items!.partNumber.toString();
-      packingId  = widget.items!.productId.toString();
+      packingName = widget.items!.packingName;
+      partNumber = widget.items!.partNumber.toString();
+      packingId = widget.items!.productId.toString();
     }
-
   }
 
   @override
@@ -88,7 +102,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          widget.isEditScreen ? "Edit item": "Add Item",
+          widget.isEditScreen ? "Edit item" : "Add Item",
           style: const TextStyle(
             color: Colour.SilverGrey,
             fontSize: 20,
@@ -107,10 +121,10 @@ class _AddItemScreenState extends State<AddItemScreen> {
                 BlocBuilder<AddItemBloc, AddItemState>(
                   builder: (context, state) {
                     if (state is ItemsFetchedState) {
-                      
                       final items = state.items;
-                      final itemNames =
-                          items.map((item) => item.productName.toString()).toList();
+                      final itemNames = items
+                          .map((item) => item.productName.toString())
+                          .toList();
 
                       return ReusableDropdown(
                         label: "Item",
@@ -122,15 +136,17 @@ class _AddItemScreenState extends State<AddItemScreen> {
                             setState(() {
                               selectedItem = value;
                               selectedItemData = items.firstWhere(
-                                    (item) => item.productName == value,
+                                (item) => item.productName == value,
                                 //orElse: () => null, // Optional: handle not found case
                               );
 
                               sellingController.text =
-                                  selectedItemData.sellingPrice.toString() ?? '0';
+                                  selectedItemData.sellingPrice.toString() ??
+                                  '0';
                               totalController.text = sellingController.text;
                               uomInitialValue =
-                                  selectedItemData.packingName.toString() ?? 'N/A';
+                                  selectedItemData.packingName.toString() ??
+                                  'N/A';
                               uomItems = [uomInitialValue!];
 
                               log(sellingController.text);
@@ -144,9 +160,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
                         style: const TextStyle(color: Colors.red),
                       );
                     } else {
-                      return const Center(
-                        child: CircularProgressIndicator(),
-                      );
+                      return const Center(child: CircularProgressIndicator());
                     }
                   },
                 ),
@@ -162,7 +176,11 @@ class _AddItemScreenState extends State<AddItemScreen> {
                         onChanged: (qt) {
                           int srtCount = int.tryParse(srtController.text) ?? 0;
                           double totalPrice =
-                              (double.tryParse(sellingController.text) ?? 0) * (double.tryParse(qt) ?? 0)-(srtCount*(double.tryParse(sellingController.text)??0));
+                              (double.tryParse(sellingController.text) ?? 0) *
+                                  (double.tryParse(qt) ?? 0) -
+                              (srtCount *
+                                  (double.tryParse(sellingController.text) ??
+                                      0));
                           totalController.text = totalPrice.toStringAsFixed(2);
 
                           // double totalPrice =
@@ -170,7 +188,9 @@ class _AddItemScreenState extends State<AddItemScreen> {
                           // totalController.text = totalPrice.toStringAsFixed(2);
                         },
                         inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'^[1-9][0-9]*$'))
+                          FilteringTextInputFormatter.allow(
+                            RegExp(r'^[1-9][0-9]*$'),
+                          ),
                         ],
                         validator: (value) {
                           if (value == null || value.isEmpty) {
@@ -188,7 +208,9 @@ class _AddItemScreenState extends State<AddItemScreen> {
                         keyboardType: TextInputType.number,
                         controller: focController,
                         inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'^[0-9][0-9]*$'))
+                          FilteringTextInputFormatter.allow(
+                            RegExp(r'^[0-9][0-9]*$'),
+                          ),
                         ],
                         validator: (value) {
                           if (value == null || value.isEmpty) {
@@ -202,21 +224,22 @@ class _AddItemScreenState extends State<AddItemScreen> {
                 ),
                 const SizedBox(height: 16),
                 ReusableVoucherTextField(
-                  onChanged: (srt){
+                  onChanged: (srt) {
                     int quantity = int.tryParse(qtyController.text) ?? 0;
                     double totalPrice =
-                        ( (double.tryParse(sellingController.text) ?? 0) * quantity)-((double.tryParse(sellingController.text)??0)*(double.tryParse(srt)??0));
+                        ((double.tryParse(sellingController.text) ?? 0) *
+                            quantity) -
+                        ((double.tryParse(sellingController.text) ?? 0) *
+                            (double.tryParse(srt) ?? 0));
                     totalController.text = totalPrice.toStringAsFixed(2);
-
                   },
                   keyboardType: TextInputType.number,
                   label: "SRT",
                   hintText: "0",
-                  controller:srtController ,
+                  controller: srtController,
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^[0-9][0-9]*$'))
+                    FilteringTextInputFormatter.allow(RegExp(r'^[0-9][0-9]*$')),
                   ],
-
                 ),
 
                 const SizedBox(height: 16),
@@ -241,7 +264,9 @@ class _AddItemScreenState extends State<AddItemScreen> {
                         onChanged: (price) {
                           int srtCount = int.tryParse(srtController.text) ?? 0;
                           double totalPrice =
-                              (double.tryParse(qtyController.text) ?? 0) * (double.tryParse(price) ?? 0)-(srtCount*(double.tryParse(price)??0));
+                              (double.tryParse(qtyController.text) ?? 0) *
+                                  (double.tryParse(price) ?? 0) -
+                              (srtCount * (double.tryParse(price) ?? 0));
                           totalController.text = totalPrice.toStringAsFixed(2);
                         },
                         validator: (value) {
@@ -273,11 +298,11 @@ class _AddItemScreenState extends State<AddItemScreen> {
                   child: BlocConsumer<AddItemBloc, AddItemState>(
                     listener: (context, state) {
                       if (state is ItemAddedState) {
-                           if (state.isAlreadyExists) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                             SnackBar(content: Text(state.message,)),
-                         );
-                           }
+                        if (state.isAlreadyExists) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(state.message)),
+                          );
+                        }
                         qtyController.clear();
                         focController.clear();
                         sellingController.clear();
@@ -295,42 +320,71 @@ class _AddItemScreenState extends State<AddItemScreen> {
                           if (_formKey.currentState!.validate()) {
                             ProductMaster item = ProductMaster(
                               foc: int.tryParse(focController.text) ?? 0,
-                              srt:int.tryParse(srtController.text) ?? 0,
-                              productName: selectedItem ?? itemInitialValue ?? '',
+                              srt: int.tryParse(srtController.text) ?? 0,
+                              productName:
+                                  selectedItem ?? itemInitialValue ?? '',
                               quantity: int.tryParse(qtyController.text) ?? 0,
-                              sellingPrice: double.tryParse(sellingController.text) ?? 0,
+                              sellingPrice:
+                                  double.tryParse(sellingController.text) ?? 0,
                               totalRate: double.parse(totalController.text),
                               //pa: selectedUOM ?? uomInitialValue ?? '',
                               packingDescription:
-                                  selectedItemData.packingDescription?? packingDescription ?? '',
-                              packingId: int.tryParse(selectedItemData.packingId.toString() ?? packingId ?? '0') ?? 0,
-                              packingName: selectedItemData.packingName ?? packingName ??'',
-                              partNumber: selectedItemData.partNumber ?? partNumber ?? '',
-                              productId: int.tryParse(selectedItemData.productId.toString() ?? productId ?? '0') ?? 0,
+                                  selectedItemData.packingDescription ??
+                                  packingDescription ??
+                                  '',
+                              packingId:
+                                  int.tryParse(
+                                    selectedItemData.packingId.toString() ??
+                                        packingId ??
+                                        '0',
+                                  ) ??
+                                  0,
+                              packingName:
+                                  selectedItemData.packingName ??
+                                  packingName ??
+                                  '',
+                              partNumber:
+                                  selectedItemData.partNumber ??
+                                  partNumber ??
+                                  '',
+                              productId:
+                                  int.tryParse(
+                                    selectedItemData.productId.toString() ??
+                                        productId ??
+                                        '0',
+                                  ) ??
+                                  0,
 
                               basePackingId: 0,
                               buyyingPrice: 0,
                               categoryId: 0,
                               categoryName: '',
-                              companyId: 1,
+                              companyId: selectedItemData.companyId,
                               isActive: 'Y',
                               mrp: double.tryParse(sellingController.text) ?? 0,
                               packingOrder: 1,
                               packMultiplyQty: 1,
                               wholeSalePrice: 0,
-                              siNo: 1
-
+                              siNo: 1,
                             );
 
                             if (widget.isEditScreen) {
-                              context.read<AddItemBloc>().add(UpdateItem(item: item, index: widget.updateIndex!));
+                              context.read<AddItemBloc>().add(
+                                UpdateItem(
+                                  item: item,
+                                  index: widget.updateIndex!,
+                                ),
+                              );
                             } else {
-                              context.read<AddItemBloc>().add(SubmitAddItem(item: item));
+                              context.read<AddItemBloc>().add(
+                                SubmitAddItem(item: item),
+                              );
                             }
-
                           }
                         },
-                        B_text: widget.isEditScreen ? 'Update item' : 'Add item',
+                        B_text: widget.isEditScreen
+                            ? 'Update item'
+                            : 'Add item',
                       );
                     },
                   ),

@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_bloc.dart';
 import 'dart:async';
 
 import 'package:equatable/equatable.dart';
@@ -9,7 +10,7 @@ import '../../../domain/route_repository.dart';
 part 'route_event.dart';
 part 'route_state.dart';
 
-class RouteBloc extends Bloc<RouteEvent, RouteState> {
+class RouteBloc extends CompanyBloc<RouteEvent, RouteState> {
   final GetRouteRepo routeRepo;
 
   RouteBloc(this.routeRepo) : super(RouteInitial()) {

@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_session.dart';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -26,6 +27,7 @@ import '../../bloc/update_invoice/update_invoice_event.dart';
 import '../customer_details/bloc/add_item_bloc.dart';
 import '../customer_details/widget/custom_dropdown.dart';
 import '../customer_details/widget/custom_feild.dart';
+
 import 'package:pdf/widgets.dart' as pw;
 
 class InvoiceDetailsPage extends StatefulWidget {
@@ -62,12 +64,14 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
   final TextEditingController qtyController = TextEditingController(text: '1');
   final TextEditingController focController = TextEditingController(text: '0');
   final TextEditingController srtController = TextEditingController(text: '0');
-  final TextEditingController unitRateController =
-      TextEditingController(text: '0');
+  final TextEditingController unitRateController = TextEditingController(
+    text: '0',
+  );
   final TextEditingController sellingController = TextEditingController();
   final TextEditingController totalController = TextEditingController();
-  final TextEditingController gstPercentageController =
-      TextEditingController(text: '0');
+  final TextEditingController gstPercentageController = TextEditingController(
+    text: '0',
+  );
 
   String? selectedItem;
   String? selectedUOM;
@@ -149,8 +153,8 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
   }
 
   Future getAllCompany() async {
-    List<GetAllCompanyModel> storedResponse =
-        await GetCompanyListRepo().getStoredCompanyDetails();
+    List<GetAllCompanyModel> storedResponse = await GetCompanyListRepo()
+        .getStoredCompanyDetails();
     setState(() {
       companyList = storedResponse;
     });
@@ -159,8 +163,9 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
   Future<GetAllCompanyModel?> _companyForPrint(int selectedCompanyId) async {
     final repository = GetCompanyListRepo();
     try {
-      final refreshed =
-          await repository.refreshCompanyDetails(selectedCompanyId);
+      final refreshed = await repository.refreshCompanyDetails(
+        selectedCompanyId,
+      );
       if (refreshed != null) return refreshed;
     } catch (_) {
       // Use the previous local company details when the device is offline.
@@ -176,18 +181,17 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
     GetAllCompanyModel company,
     MobileAppSalesInvoiceMaster invoice,
     double amount,
-  ) =>
-      Uri(
-        scheme: 'upi',
-        host: 'pay',
-        queryParameters: {
-          'pa': company.upiId.trim(),
-          'pn': company.companyName,
-          'am': amount.toStringAsFixed(2),
-          'cu': 'INR',
-          'tn': 'Invoice ${invoice.invoiceNo}',
-        },
-      ).toString();
+  ) => Uri(
+    scheme: 'upi',
+    host: 'pay',
+    queryParameters: {
+      'pa': company.upiId.trim(),
+      'pn': company.companyName,
+      'am': amount.toStringAsFixed(2),
+      'cu': 'INR',
+      'tn': 'Invoice ${invoice.invoiceNo}',
+    },
+  ).toString();
 
   Future<void> _getLoginResponse() async {
     try {
@@ -225,10 +229,12 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
     }
     grossTotal = _round4(grossTotal);
 
-    final double discount =
-        _round4(double.tryParse(discountAmount.text) ?? 0.0);
-    final double discountedSubtotal =
-        _round4(math.max(0.0, grossTotal - discount));
+    final double discount = _round4(
+      double.tryParse(discountAmount.text) ?? 0.0,
+    );
+    final double discountedSubtotal = _round4(
+      math.max(0.0, grossTotal - discount),
+    );
 
     final List<MobileAppSalesInvoiceMasterDt> recalculated = [];
     for (final item in details) {
@@ -236,19 +242,24 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
           ? 0.0
           : (item.totalRate / grossTotal) * discountedSubtotal;
       final double gstPercentage = _round4(item.gstPercentage);
-      final double sgstPercentage =
-          isTaxInvoice ? _round4(gstPercentage / 2) : 0.0;
-      final double cgstPercentage =
-          isTaxInvoice ? _round4(gstPercentage / 2) : 0.0;
+      final double sgstPercentage = isTaxInvoice
+          ? _round4(gstPercentage / 2)
+          : 0.0;
+      final double cgstPercentage = isTaxInvoice
+          ? _round4(gstPercentage / 2)
+          : 0.0;
       final double igstPercentage = 0.0;
       final double roundedTaxableAmount = _round4(taxableAmount);
-      final double sgstAmount =
-          _round4(roundedTaxableAmount * sgstPercentage / 100);
-      final double cgstAmount =
-          _round4(roundedTaxableAmount * cgstPercentage / 100);
+      final double sgstAmount = _round4(
+        roundedTaxableAmount * sgstPercentage / 100,
+      );
+      final double cgstAmount = _round4(
+        roundedTaxableAmount * cgstPercentage / 100,
+      );
       final double igstAmount = 0.0;
-      final double netAmount =
-          _round4(roundedTaxableAmount + sgstAmount + cgstAmount);
+      final double netAmount = _round4(
+        roundedTaxableAmount + sgstAmount + cgstAmount,
+      );
 
       recalculated.add(
         item.copyWith(
@@ -278,11 +289,13 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
 
     setState(() {
       details = recalculated;
-      final double subtotal = _round4(totalTaxableAmount +
-          totalSgstAmount +
-          totalCgstAmount +
-          totalIgstAmount +
-          totalCessAmount);
+      final double subtotal = _round4(
+        totalTaxableAmount +
+            totalSgstAmount +
+            totalCgstAmount +
+            totalIgstAmount +
+            totalCessAmount,
+      );
       roundOf = _computeRoundOf(subtotal);
       totalNet = _round4(subtotal + roundOf);
     });
@@ -330,9 +343,8 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
     if (_formKey.currentState!.validate()) {
       showPopup(context);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Enter paid amount')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Enter paid amount')));
     }
   }
 
@@ -360,9 +372,8 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                   showDialog(
                     barrierDismissible: false,
                     context: context,
-                    builder: (context) => const Center(
-                      child: CircularProgressIndicator(),
-                    ),
+                    builder: (context) =>
+                        const Center(child: CircularProgressIndicator()),
                   );
                 } else if (state is UpdateInvoiceSuccess) {
                   if (_loadingDialogShown) {
@@ -371,7 +382,8 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                   }
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                        content: Text("Invoice updated successfully!")),
+                      content: Text("Invoice updated successfully!"),
+                    ),
                   );
 
                   Future.delayed(const Duration(seconds: 1), () {
@@ -382,7 +394,7 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                   setState(() {
                     discountAmount.text =
                         widget.invoiceModel.totalDiscountVal.toString() ??
-                            '0.0';
+                        '0.0';
                     details = List.from(widget.invoiceModel.details);
                     invoiceType = widget.invoiceModel.invoiceType;
                     _recalculateInvoiceTotals();
@@ -408,27 +420,28 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                       totalNet - double.parse(discountAmount.text) != 0) {
                     var updatedInvoice = widget.invoiceModel;
                     updatedInvoice = updatedInvoice.copyWith(
-                        details: details,
-                        paidAmount: paidAmount.text.isEmpty
-                            ? 0
-                            : _round4(double.parse(paidAmount.text)),
-                        invoiceType: invoiceType,
-                        discountAmount: discountAmount.text == ''
-                            ? 0.0
-                            : _round4(double.parse(discountAmount.text)),
-                        payType: reConvertPaymentType(selectedOption),
-                        total: _round4(grossTotal),
-                        totalTaxableAmount: _round4(totalTaxableAmount),
-                        totalSgstAmount: _round4(totalSgstAmount),
-                        totalCgstAmount: _round4(totalCgstAmount),
-                        totalIgstAmount: _round4(totalIgstAmount),
-                        totalCessAmount: _round4(totalCessAmount),
-                        roundOf: _round4(roundOf),
-                        netTotal: _round4(totalNet));
+                      details: details,
+                      paidAmount: paidAmount.text.isEmpty
+                          ? 0
+                          : _round4(double.parse(paidAmount.text)),
+                      invoiceType: invoiceType,
+                      discountAmount: discountAmount.text == ''
+                          ? 0.0
+                          : _round4(double.parse(discountAmount.text)),
+                      payType: reConvertPaymentType(selectedOption),
+                      total: _round4(grossTotal),
+                      totalTaxableAmount: _round4(totalTaxableAmount),
+                      totalSgstAmount: _round4(totalSgstAmount),
+                      totalCgstAmount: _round4(totalCgstAmount),
+                      totalIgstAmount: _round4(totalIgstAmount),
+                      totalCessAmount: _round4(totalCessAmount),
+                      roundOf: _round4(roundOf),
+                      netTotal: _round4(totalNet),
+                    );
 
                     context.read<UpdateInvoiceBloc>().add(
-                          SubmitUpdateInvoice(updatedInvoice: updatedInvoice),
-                        );
+                      SubmitUpdateInvoice(updatedInvoice: updatedInvoice),
+                    );
 
                     // Close the popup
                     // Navigator.of(context).pop();
@@ -436,12 +449,15 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                          content: Text(" Cannot save without any item")),
+                        content: Text(" Cannot save without any item"),
+                      ),
                     );
                   }
                 },
-                child: const Text("Update",
-                    style: TextStyle(color: Colour.pDeepDarkBlue)),
+                child: const Text(
+                  "Update",
+                  style: TextStyle(color: Colour.pDeepDarkBlue),
+                ),
               ),
             ),
           ],
@@ -496,107 +512,141 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                   pw.Expanded(
                     flex: 6,
                     child: pw.Column(
-                        crossAxisAlignment: pw.CrossAxisAlignment.start,
-                        children: [
-                          pw.Row(children: [
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Row(
+                          children: [
                             pw.SizedBox(
-                                height: 54,
-                                width: 70,
-                                child: pw.Image(logoImage,
-                                    fit: pw.BoxFit.contain)),
+                              height: 54,
+                              width: 70,
+                              child: pw.Image(
+                                logoImage,
+                                fit: pw.BoxFit.contain,
+                              ),
+                            ),
                             pw.SizedBox(width: 7),
                             pw.Expanded(
-                                child: pw.Column(
-                                    crossAxisAlignment:
-                                        pw.CrossAxisAlignment.start,
-                                    children: [
-                                  pw.Text(company?.companyName ?? '',
-                                      style: pw.TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: pw.FontWeight.bold)),
-                                  pw.Text(
-                                      [
-                                        company?.address,
-                                        company?.street,
-                                        company?.city,
-                                        company?.stateProvince,
-                                        company?.pincode
-                                      ]
-                                          .where((value) =>
-                                              value != null &&
-                                              value.trim().isNotEmpty)
-                                          .join(', '),
-                                      style: const pw.TextStyle(fontSize: 8)),
-                                  pw.Text(
-                                      'Mobile : ${company?.mobile ?? ''}   GST No : ${company?.taxRegistrationNo ?? ''}',
-                                      style: const pw.TextStyle(fontSize: 8)),
-                                ])),
-                          ]),
-                          pw.SizedBox(height: 7),
-                          pw.Text('BILL TO :',
-                              style: pw.TextStyle(
-                                  fontWeight: pw.FontWeight.bold,
-                                  fontSize: 12)),
-                          pw.Container(
-                            padding: const pw.EdgeInsets.all(6),
-                            decoration:
-                                pw.BoxDecoration(border: pw.Border.all()),
-                            child: pw.Column(
+                              child: pw.Column(
                                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                                 children: [
-                                  pw.Text(invoice.clientName,
-                                      style: pw.TextStyle(
-                                          fontWeight: pw.FontWeight.bold)),
-                                  pw.Text('Mobile : ${invoice.mobile}'),
-                                  pw.Text('Pay Type : $paymentType',
-                                      style: pw.TextStyle(
-                                          fontWeight: pw.FontWeight.bold)),
-                                ]),
+                                  pw.Text(
+                                    company?.companyName ?? '',
+                                    style: pw.TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: pw.FontWeight.bold,
+                                    ),
+                                  ),
+                                  pw.Text(
+                                    [
+                                          company?.address,
+                                          company?.street,
+                                          company?.city,
+                                          company?.stateProvince,
+                                          company?.pincode,
+                                        ]
+                                        .where(
+                                          (value) =>
+                                              value != null &&
+                                              value.trim().isNotEmpty,
+                                        )
+                                        .join(', '),
+                                    style: const pw.TextStyle(fontSize: 8),
+                                  ),
+                                  pw.Text(
+                                    'Mobile : ${company?.mobile ?? ''}   GST No : ${company?.taxRegistrationNo ?? ''}',
+                                    style: const pw.TextStyle(fontSize: 8),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        pw.SizedBox(height: 7),
+                        pw.Text(
+                          'BILL TO :',
+                          style: pw.TextStyle(
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 12,
                           ),
-                        ]),
+                        ),
+                        pw.Container(
+                          padding: const pw.EdgeInsets.all(6),
+                          decoration: pw.BoxDecoration(border: pw.Border.all()),
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              pw.Text(
+                                invoice.clientName,
+                                style: pw.TextStyle(
+                                  fontWeight: pw.FontWeight.bold,
+                                ),
+                              ),
+                              pw.Text('Mobile : ${invoice.mobile}'),
+                              pw.Text(
+                                'Pay Type : $paymentType',
+                                style: pw.TextStyle(
+                                  fontWeight: pw.FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   pw.SizedBox(width: 12),
                   pw.Expanded(
                     flex: 4,
                     child: pw.Column(
-                        crossAxisAlignment: pw.CrossAxisAlignment.center,
-                        children: [
-                          pw.Text(
-                              isTaxInvoice ? 'TAX INVOICE' : 'SALES INVOICE',
-                              style: pw.TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: pw.FontWeight.bold)),
-                          pw.SizedBox(height: 6),
-                          pw.Container(
-                            width: double.infinity,
-                            padding: const pw.EdgeInsets.all(6),
-                            decoration:
-                                pw.BoxDecoration(border: pw.Border.all()),
-                            child: pw.Column(
-                                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                                children: [
-                                  pw.Text(
-                                      'INVOICE DATE : ${invoice.invoiceDate}',
-                                      style: pw.TextStyle(
-                                          fontWeight: pw.FontWeight.bold)),
-                                  pw.Text('INVOICE NO   : ${invoice.invoiceNo}',
-                                      style: pw.TextStyle(
-                                          fontWeight: pw.FontWeight.bold)),
-                                ]),
+                      crossAxisAlignment: pw.CrossAxisAlignment.center,
+                      children: [
+                        pw.Text(
+                          isTaxInvoice ? 'TAX INVOICE' : 'SALES INVOICE',
+                          style: pw.TextStyle(
+                            fontSize: 16,
+                            fontWeight: pw.FontWeight.bold,
                           ),
-                          pw.SizedBox(height: 6),
-                          pw.BarcodeWidget(
-                              barcode: pw.Barcode.code128(),
-                              data: invoice.invoiceNo,
-                              width: 150,
-                              height: 32),
-                        ]),
+                        ),
+                        pw.SizedBox(height: 6),
+                        pw.Container(
+                          width: double.infinity,
+                          padding: const pw.EdgeInsets.all(6),
+                          decoration: pw.BoxDecoration(border: pw.Border.all()),
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              pw.Text(
+                                'INVOICE DATE : ${invoice.invoiceDate}',
+                                style: pw.TextStyle(
+                                  fontWeight: pw.FontWeight.bold,
+                                ),
+                              ),
+                              pw.Text(
+                                'INVOICE NO   : ${invoice.invoiceNo}',
+                                style: pw.TextStyle(
+                                  fontWeight: pw.FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        pw.SizedBox(height: 6),
+                        pw.BarcodeWidget(
+                          barcode: pw.Barcode.code128(),
+                          data: invoice.invoiceNo,
+                          width: 150,
+                          height: 32,
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
               pw.SizedBox(height: 4),
-              pw.Text('Salesman : ${invoice.salesManName}',
-                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+              pw.Text(
+                'Salesman : ${invoice.salesManName}',
+                style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+              ),
               pw.SizedBox(height: 8),
 
               // Product Table
@@ -609,7 +659,7 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                   'SRT',
                   'UOM',
                   'Unit Rate',
-                  'Total'
+                  'Total',
                 ],
                 data: tableData,
                 headerStyle: pw.TextStyle(
@@ -650,8 +700,10 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                   6: pw.FlexColumnWidth(2),
                   7: pw.FlexColumnWidth(2),
                 },
-                border:
-                    pw.TableBorder.all(width: 0.5, color: PdfColors.grey300),
+                border: pw.TableBorder.all(
+                  width: 0.5,
+                  color: PdfColors.grey300,
+                ),
               ),
             ],
           ),
@@ -664,109 +716,151 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Text(
-                    'Flash : PLEASE OBTAIN THE CASH RECEIPT AGAINST CASH PAYMENT',
-                    style: pw.TextStyle(
-                        fontWeight: pw.FontWeight.bold, fontSize: 11)),
+                  'Flash : PLEASE OBTAIN THE CASH RECEIPT AGAINST CASH PAYMENT',
+                  style: pw.TextStyle(
+                    fontWeight: pw.FontWeight.bold,
+                    fontSize: 11,
+                  ),
+                ),
                 pw.Divider(color: PdfColors.black),
                 pw.Row(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     pw.Expanded(
-                        child: pw.Column(
-                            crossAxisAlignment: pw.CrossAxisAlignment.start,
-                            children: [
-                          pw.Text('Items : ${detailsList.length}',
-                              style:
-                                  pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(
+                            'Items : ${detailsList.length}',
+                            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                          ),
                           pw.SizedBox(height: 28),
                           pw.Text(
-                              '${balance.label} : ${balance.amount.toStringAsFixed(2)}',
-                              style:
-                                  pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                        ])),
+                            '${balance.label} : ${balance.amount.toStringAsFixed(2)}',
+                            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                    ),
                     if (company != null && company.upiId.trim().isNotEmpty)
-                      pw.Column(children: [
-                        pw.Text('SCAN & PAY :',
-                            style:
-                                pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                        pw.SizedBox(height: 4),
-                        pw.BarcodeWidget(
+                      pw.Column(
+                        children: [
+                          pw.Text(
+                            'SCAN & PAY :',
+                            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                          ),
+                          pw.SizedBox(height: 4),
+                          pw.BarcodeWidget(
                             barcode: pw.Barcode.qrCode(),
                             data: _upiPaymentUri(company, invoice, netTotal),
                             width: 72,
-                            height: 72),
-                      ]),
+                            height: 72,
+                          ),
+                        ],
+                      ),
                     pw.SizedBox(width: 18),
                     pw.Column(
-                        crossAxisAlignment: pw.CrossAxisAlignment.end,
-                        children: [
-                          pw.Text('Sub Total : ${total.toStringAsFixed(2)}'),
-                          pw.Text('Discount  : ${discount.toStringAsFixed(2)}'),
-                          pw.Text('Round Off : ${roundOf.toStringAsFixed(2)}'),
-                          pw.SizedBox(height: 8),
-                          pw.Text(
-                              'GRAND TOTAL : ${netTotal.toStringAsFixed(2)}',
-                              style: pw.TextStyle(
-                                  fontWeight: pw.FontWeight.bold,
-                                  fontSize: 12)),
-                        ]),
+                      crossAxisAlignment: pw.CrossAxisAlignment.end,
+                      children: [
+                        pw.Text('Sub Total : ${total.toStringAsFixed(2)}'),
+                        pw.Text('Discount  : ${discount.toStringAsFixed(2)}'),
+                        pw.Text('Round Off : ${roundOf.toStringAsFixed(2)}'),
+                        pw.SizedBox(height: 8),
+                        pw.Text(
+                          'GRAND TOTAL : ${netTotal.toStringAsFixed(2)}',
+                          style: pw.TextStyle(
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
                 pw.Divider(color: PdfColors.black),
                 pw.Text(
-                    'Amount in Words : INR ${netTotal.toStringAsFixed(2)} Only',
-                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                  'Amount in Words : INR ${netTotal.toStringAsFixed(2)} Only',
+                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                ),
                 pw.Divider(color: PdfColors.black),
                 if (company != null)
-                  pw.Row(children: [
-                    pw.Expanded(
+                  pw.Row(
+                    children: [
+                      pw.Expanded(
                         child: pw.Column(
-                            crossAxisAlignment: pw.CrossAxisAlignment.start,
-                            children: [
-                          pw.Text('BANK: ${company.bankAccountName}',
-                              style:
-                                  pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                          pw.Text('IFSC CODE: ${company.bankIfscCode}',
-                              style:
-                                  pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                        ])),
-                    pw.Expanded(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            pw.Text(
+                              'BANK: ${company.bankAccountName}',
+                              style: pw.TextStyle(
+                                fontWeight: pw.FontWeight.bold,
+                              ),
+                            ),
+                            pw.Text(
+                              'IFSC CODE: ${company.bankIfscCode}',
+                              style: pw.TextStyle(
+                                fontWeight: pw.FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      pw.Expanded(
                         child: pw.Column(
-                            crossAxisAlignment: pw.CrossAxisAlignment.start,
-                            children: [
-                          pw.Text('A/C NO.: ${company.bankAccountNumber}',
-                              style:
-                                  pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                          pw.Text('BRANCH: ${company.bankBranch}',
-                              style:
-                                  pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                        ])),
-                  ]),
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            pw.Text(
+                              'A/C NO.: ${company.bankAccountNumber}',
+                              style: pw.TextStyle(
+                                fontWeight: pw.FontWeight.bold,
+                              ),
+                            ),
+                            pw.Text(
+                              'BRANCH: ${company.bankBranch}',
+                              style: pw.TextStyle(
+                                fontWeight: pw.FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 pw.Divider(color: PdfColors.black),
                 pw.Text(
-                    'Declaration : Goods once sold will not be taken back or exchanged.',
-                    style: const pw.TextStyle(fontSize: 9)),
+                  'Declaration : Goods once sold will not be taken back or exchanged.',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
                 pw.Text(
-                    '1) Interest will be charged if payment is not made within due days.',
-                    style: const pw.TextStyle(fontSize: 9)),
+                  '1) Interest will be charged if payment is not made within due days.',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
                 pw.Text(
-                    '2) We are not responsible for breakage and shortage in transit.',
-                    style: const pw.TextStyle(fontSize: 9)),
+                  '2) We are not responsible for breakage and shortage in transit.',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
                 pw.SizedBox(height: 12),
                 pw.Row(
-                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                    children: [
-                      pw.Text('E. & O.E.',
-                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                      pw.Column(children: [
-                        pw.Text('For ${company?.companyName ?? ''}',
-                            style:
-                                pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                        pw.Text('Authorised Signatory',
-                            style:
-                                pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                      ]),
-                    ]),
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      'E. & O.E.',
+                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                    ),
+                    pw.Column(
+                      children: [
+                        pw.Text(
+                          'For ${company?.companyName ?? ''}',
+                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                        ),
+                        pw.Text(
+                          'Authorised Signatory',
+                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -774,8 +868,10 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
       ),
     );
 
+    final scope = CompanySession.require();
     final outputDir = await getTemporaryDirectory();
-    final file = File('${outputDir.path}/invoice_${invoice.invoiceNo}.pdf');
+    scope.check();
+    final file = File('${outputDir.path}/${scope.suffix}_invoice_${invoice.invoiceNo}.pdf');
     await file.writeAsBytes(await pdf.save());
 
     return file;
@@ -831,13 +927,15 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                 builder: (context, state) {
                   if (state is ItemsFetchedState) {
                     // Get product IDs of already added items
-                    final addedProductIds =
-                        details.map((e) => e.productId).toSet();
+                    final addedProductIds = details
+                        .map((e) => e.productId)
+                        .toSet();
 
                     // Filter out items already in the `details` list
                     final availableItems = state.items
                         .where(
-                            (item) => !addedProductIds.contains(item.productId))
+                          (item) => !addedProductIds.contains(item.productId),
+                        )
                         .toList();
 
                     // Map filtered items to product names
@@ -866,8 +964,10 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                       },
                     );
                   } else if (state is ItemsFetchErrorState) {
-                    return Text(state.error,
-                        style: const TextStyle(color: Colors.red));
+                    return Text(
+                      state.error,
+                      style: const TextStyle(color: Colors.red),
+                    );
                   } else {
                     return const Center(child: CircularProgressIndicator());
                   }
@@ -882,9 +982,9 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                   int srtCount = int.tryParse(srtController.text) ?? 0;
                   double totalPrice =
                       (double.tryParse(sellingController.text) ?? 0) *
-                              (double.tryParse(qt) ?? 0) -
-                          (srtCount *
-                              (double.tryParse(sellingController.text) ?? 0));
+                          (double.tryParse(qt) ?? 0) -
+                      (srtCount *
+                          (double.tryParse(sellingController.text) ?? 0));
                   totalController.text = totalPrice.toStringAsFixed(2);
                 },
                 keyboardType: TextInputType.number,
@@ -912,9 +1012,9 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                   int quantity = int.tryParse(qtyController.text) ?? 0;
                   double totalPrice =
                       ((double.tryParse(sellingController.text) ?? 0) *
-                              quantity) -
-                          ((double.tryParse(sellingController.text) ?? 0) *
-                              (double.tryParse(srt) ?? 0));
+                          quantity) -
+                      ((double.tryParse(sellingController.text) ?? 0) *
+                          (double.tryParse(srt) ?? 0));
                   totalController.text = totalPrice.toStringAsFixed(2);
                 },
                 keyboardType: TextInputType.number,
@@ -930,8 +1030,8 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                   int srtCount = int.tryParse(srtController.text) ?? 0;
                   double totalPrice =
                       (double.tryParse(qtyController.text) ?? 0) *
-                              (double.tryParse(price) ?? 0) -
-                          (srtCount * (double.tryParse(price) ?? 0));
+                          (double.tryParse(price) ?? 0) -
+                      (srtCount * (double.tryParse(price) ?? 0));
                   totalController.text = totalPrice.toStringAsFixed(2);
                 },
                 // inputFormatters: [
@@ -946,8 +1046,9 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
               ),
               const SizedBox(height: 16),
               ReusableVoucherTextField(
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 label: "GST %",
                 controller: gstPercentageController,
                 hintText: '',
@@ -958,9 +1059,9 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                   int quantity = int.tryParse(qtyController.text) ?? 0;
                   double totalPrice =
                       ((double.tryParse(sellingController.text) ?? 0) *
-                              quantity) -
-                          ((double.tryParse(sellingController.text) ?? 0) *
-                              (double.tryParse(srt) ?? 0));
+                          quantity) -
+                      ((double.tryParse(sellingController.text) ?? 0) *
+                          (double.tryParse(srt) ?? 0));
                   totalController.text = totalPrice.toStringAsFixed(2);
                 },
                 // inputFormatters: [
@@ -1005,52 +1106,53 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
             if (_formKeyAlert.currentState!.validate()) {
               MobileAppSalesInvoiceMasterDt newItem =
                   MobileAppSalesInvoiceMasterDt(
-                      productName: selectedItem ?? '',
-                      quantity: double.tryParse(qtyController.text) ?? 0,
-                      foc: double.tryParse(focController.text) ?? 0.0,
-                      srtQty: double.tryParse(srtController.text) ?? 0.0,
-                      totalRate: double.tryParse(totalController.text) ?? 0.0,
-                      siNo: index,
-                      companyId: 1,
-                      clientId: 0,
-                      productId: selectedItemData.productId,
-                      partNumber: selectedItemData.partNumber,
-                      //packingDescription: selectedItemData.packingDescription,
-                      packingId: selectedItemData.packingId,
-                      packingName: selectedItemData.packingName,
-                      totalQty: double.tryParse(totalController.text) ?? 0.0,
-                      unitRate: double.tryParse(sellingController.text) ?? 0.0,
-                      gstPercentage:
-                          double.tryParse(gstPercentageController.text) ?? 0.0,
-                      sgstPercentage: 0.0,
-                      cgstPercentage: 0.0,
-                      igstPercentage: 0.0,
-                      cessPercentage: 0.0,
-                      taxableAmount:
-                          double.tryParse(totalController.text) ?? 0.0,
-                      sgstAmount: 0.0,
-                      cgstAmount: 0.0,
-                      igstAmount: 0.0,
-                      cessAmount: 0.0,
-                      netAmount: double.tryParse(totalController.text) ?? 0.0,
-                      salesManName: "",
-                      packQty: 1,
-                      netRate: double.tryParse(totalController.text) ?? 0.0,
-                      invoiceNo: "",
-                      invoiceId: 0,
-                      invoiceDate: "",
-                      clientName: "",
-                      branchName: "",
-                      branchId: widget.vehicleId,
-                      salesManId: 0,
-                      packingOrder: 1,
-                      packMultiplyQty: 1,
-                      routeId: 0,
-                      mobile: "");
+                    productName: selectedItem ?? '',
+                    quantity: double.tryParse(qtyController.text) ?? 0,
+                    foc: double.tryParse(focController.text) ?? 0.0,
+                    srtQty: double.tryParse(srtController.text) ?? 0.0,
+                    totalRate: double.tryParse(totalController.text) ?? 0.0,
+                    siNo: index,
+                    companyId: selectedItemData.companyId,
+                    clientId: 0,
+                    productId: selectedItemData.productId,
+                    partNumber: selectedItemData.partNumber,
+                    //packingDescription: selectedItemData.packingDescription,
+                    packingId: selectedItemData.packingId,
+                    packingName: selectedItemData.packingName,
+                    totalQty: double.tryParse(totalController.text) ?? 0.0,
+                    unitRate: double.tryParse(sellingController.text) ?? 0.0,
+                    gstPercentage:
+                        double.tryParse(gstPercentageController.text) ?? 0.0,
+                    sgstPercentage: 0.0,
+                    cgstPercentage: 0.0,
+                    igstPercentage: 0.0,
+                    cessPercentage: 0.0,
+                    taxableAmount: double.tryParse(totalController.text) ?? 0.0,
+                    sgstAmount: 0.0,
+                    cgstAmount: 0.0,
+                    igstAmount: 0.0,
+                    cessAmount: 0.0,
+                    netAmount: double.tryParse(totalController.text) ?? 0.0,
+                    salesManName: "",
+                    packQty: 1,
+                    netRate: double.tryParse(totalController.text) ?? 0.0,
+                    invoiceNo: "",
+                    invoiceId: 0,
+                    invoiceDate: "",
+                    clientName: "",
+                    branchName: "",
+                    branchId: widget.vehicleId,
+                    salesManId: 0,
+                    packingOrder: 1,
+                    packMultiplyQty: 1,
+                    routeId: 0,
+                    mobile: "",
+                  );
 
               // Check if the item is already present in the list
-              bool isDuplicate =
-                  details.any((item) => item.productId == newItem.productId);
+              bool isDuplicate = details.any(
+                (item) => item.productId == newItem.productId,
+              );
 
               if (!isDuplicate) {
                 setState(() {
@@ -1069,8 +1171,9 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                 Navigator.pop(context);
               } else {
                 print("Item already exists in the list!");
-                ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text("Item already added!")));
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text("Item already added!")));
               }
             }
           },
@@ -1087,35 +1190,31 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
       appBar: AppBar(
         actions: [
           IconButton(
-              onPressed: () {
-                showDialog(
-                  context: context,
-                  builder: (BuildContext context) {
-                    return addItemPopup();
-                  },
-                );
-              },
-              icon: Icon(
-                Icons.add,
-                color: Colour.pWhite,
-              )),
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (BuildContext context) {
+                  return addItemPopup();
+                },
+              );
+            },
+            icon: Icon(Icons.add, color: Colour.pWhite),
+          ),
           IconButton(
             onPressed: () async {
               // final pdfFile = await _generateInvoicePdf(context); // define this method
-              final pdfFile =
-                  await generateInvoicePdf(context); // define this method
+              final pdfFile = await generateInvoicePdf(
+                context,
+              ); // define this method
               if (await File(pdfFile.path).exists()) {
-                await Share.shareXFiles(
-                  [XFile(pdfFile.path)],
-                  text: "Sharing Invoice PDF",
-                );
+                await Share.shareXFiles([
+                  XFile(pdfFile.path),
+                ], text: "Sharing Invoice PDF");
               }
             },
             icon: Icon(Icons.picture_as_pdf, color: Colour.pWhite),
           ),
-          SizedBox(
-            width: 10,
-          )
+          SizedBox(width: 10),
         ],
         centerTitle: true,
         backgroundColor: Colour.pDeepLightBlue,
@@ -1160,20 +1259,19 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                   Row(
                     spacing: 6,
                     children: [
-                      Text("Branch:",
-                          style: const TextStyle(color: Colors.white)),
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * .13,
-                      ),
-                      Expanded(
-                        child: Text(" ${widget.invoiceModel.branchName}",
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white)),
-                      ),
                       Text(
-                        '|',
-                        style: TextStyle(color: Colour.pWhite),
+                        "Branch:",
+                        style: const TextStyle(color: Colors.white),
                       ),
+                      SizedBox(width: MediaQuery.of(context).size.width * .13),
+                      Expanded(
+                        child: Text(
+                          " ${widget.invoiceModel.branchName}",
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                      ),
+                      Text('|', style: TextStyle(color: Colour.pWhite)),
                       Expanded(
                         child: Text(
                           widget.invoiceModel.branchName.isNotEmpty
@@ -1188,24 +1286,25 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                   Row(
                     spacing: 6,
                     children: [
-                      Text("Invoice No:",
-                          style: const TextStyle(color: Colors.white)),
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * .08,
-                      ),
                       Text(
-                          "${widget.invoiceModel.invoiceNo} | ${widget.invoiceModel.invoiceDate}",
-                          style: const TextStyle(color: Colors.white)),
+                        "Invoice No:",
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                      SizedBox(width: MediaQuery.of(context).size.width * .08),
+                      Text(
+                        "${widget.invoiceModel.invoiceNo} | ${widget.invoiceModel.invoiceDate}",
+                        style: const TextStyle(color: Colors.white),
+                      ),
                     ],
                   ),
                   Row(
                     spacing: 7,
                     children: [
-                      const Text("Amount:",
-                          style: TextStyle(color: Colour.pWhite)),
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * .09,
+                      const Text(
+                        "Amount:",
+                        style: TextStyle(color: Colour.pWhite),
                       ),
+                      SizedBox(width: MediaQuery.of(context).size.width * .09),
                       CustomDiscountTextField(
                         controller: discountAmount,
                         label: "discount",
@@ -1218,18 +1317,19 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                       Visibility(
                         visible: credit,
                         child: CustomDiscountTextField(
-                            validator: (value) {
-                              if (credit) {
-                                if (value == null ||
-                                    value.trim().isEmpty ||
-                                    value == '0.0') {
-                                  return "Paid amount is required";
-                                }
+                          validator: (value) {
+                            if (credit) {
+                              if (value == null ||
+                                  value.trim().isEmpty ||
+                                  value == '0.0') {
+                                return "Paid amount is required";
                               }
-                              return null;
-                            },
-                            controller: paidAmount,
-                            label: "paid"),
+                            }
+                            return null;
+                          },
+                          controller: paidAmount,
+                          label: "paid",
+                        ),
                       ),
                     ],
                   ),
@@ -1244,15 +1344,17 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                       Expanded(
                         child: SegmentedButton<String>(
                           style: ButtonStyle(
-                            backgroundColor:
-                                WidgetStateProperty.resolveWith((states) {
+                            backgroundColor: WidgetStateProperty.resolveWith((
+                              states,
+                            ) {
                               if (states.contains(WidgetState.selected)) {
                                 return Colour.plightpurple;
                               }
                               return Colour.blackgery;
                             }),
-                            foregroundColor:
-                                WidgetStateProperty.all(Colour.pWhite),
+                            foregroundColor: WidgetStateProperty.all(
+                              Colour.pWhite,
+                            ),
                           ),
                           segments: const [
                             ButtonSegment<String>(
@@ -1340,9 +1442,7 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                         "Net Total:",
                         style: const TextStyle(color: Colors.white),
                       ),
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * .09,
-                      ),
+                      SizedBox(width: MediaQuery.of(context).size.width * .09),
                       Text(
                         "₹${totalNet.toStringAsFixed(2)}",
                         style: const TextStyle(color: Colors.white),
@@ -1379,8 +1479,10 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
                   padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
                 onPressed: () => saveOrder(context),
-                child: const Text("Save Invoice",
-                    style: TextStyle(color: Colors.white)),
+                child: const Text(
+                  "Save Invoice",
+                  style: TextStyle(color: Colors.white),
+                ),
               ),
             ),
           ],
@@ -1451,11 +1553,16 @@ class ItemTile extends StatelessWidget {
               _buildDetailColumn("UOM", detail.packingName),
               const SizedBox(width: 10),
               _buildDetailColumn(
-                  "Unit Rate", detail.unitRate.toStringAsFixed(2)),
+                "Unit Rate",
+                detail.unitRate.toStringAsFixed(2),
+              ),
               const SizedBox(width: 10),
               Expanded(
-                  child: _buildDetailColumn(
-                      "Total", formatRupees(detail.totalRate))),
+                child: _buildDetailColumn(
+                  "Total",
+                  formatRupees(detail.totalRate),
+                ),
+              ),
             ],
           ),
           if (isTaxInvoice) ...[
@@ -1463,15 +1570,19 @@ class ItemTile extends StatelessWidget {
             Row(
               children: [
                 _buildDetailColumn(
-                    "GST %", _displayTaxPercentage(detail).toStringAsFixed(2)),
+                  "GST %",
+                  _displayTaxPercentage(detail).toStringAsFixed(2),
+                ),
                 const SizedBox(width: 10),
                 _buildDetailColumn("SGST", formatRupees(detail.sgstAmount)),
                 const SizedBox(width: 10),
                 _buildDetailColumn("CGST", formatRupees(detail.cgstAmount)),
                 const SizedBox(width: 10),
                 Expanded(
-                  child:
-                      _buildDetailColumn("Net", formatRupees(detail.netAmount)),
+                  child: _buildDetailColumn(
+                    "Net",
+                    formatRupees(detail.netAmount),
+                  ),
                 ),
               ],
             ),
@@ -1485,10 +1596,12 @@ class ItemTile extends StatelessWidget {
                 onPressed: () async {
                   final updatedItem =
                       await showDialog<MobileAppSalesInvoiceMasterDt>(
-                    context: context,
-                    builder: (context) => _EditItemDialog(
-                        item: detail, isTaxInvoice: isTaxInvoice),
-                  );
+                        context: context,
+                        builder: (context) => _EditItemDialog(
+                          item: detail,
+                          isTaxInvoice: isTaxInvoice,
+                        ),
+                      );
                   if (updatedItem != null) onEdit(updatedItem);
                 },
               ),
@@ -1515,8 +1628,10 @@ class ItemTile extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label,
-            style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        Text(
+          label,
+          style: const TextStyle(color: Colors.white70, fontSize: 12),
+        ),
         Text(value, style: const TextStyle(color: Colors.white, fontSize: 14)),
       ],
     );
@@ -1545,8 +1660,9 @@ class __EditItemDialogState extends State<_EditItemDialog> {
       value.isFinite ? double.parse(value.toStringAsFixed(4)) : 0.0;
 
   double _displayTaxPercentage() {
-    final double combinedLocalTax =
-        _round4(widget.item.sgstPercentage + widget.item.cgstPercentage);
+    final double combinedLocalTax = _round4(
+      widget.item.sgstPercentage + widget.item.cgstPercentage,
+    );
     if (combinedLocalTax > 0) {
       return combinedLocalTax;
     }
@@ -1556,16 +1672,20 @@ class __EditItemDialogState extends State<_EditItemDialog> {
   @override
   void initState() {
     super.initState();
-    quantityController =
-        TextEditingController(text: widget.item.quantity.toString());
-    unitRateController =
-        TextEditingController(text: widget.item.unitRate.toString());
+    quantityController = TextEditingController(
+      text: widget.item.quantity.toString(),
+    );
+    unitRateController = TextEditingController(
+      text: widget.item.unitRate.toString(),
+    );
     focController = TextEditingController(text: widget.item.foc.toString());
     srtController = TextEditingController(text: widget.item.srtQty.toString());
-    packingNameController =
-        TextEditingController(text: widget.item.packingName);
-    gstPercentageController =
-        TextEditingController(text: _displayTaxPercentage().toString());
+    packingNameController = TextEditingController(
+      text: widget.item.packingName,
+    );
+    gstPercentageController = TextEditingController(
+      text: _displayTaxPercentage().toString(),
+    );
   }
 
   @override
@@ -1582,8 +1702,10 @@ class __EditItemDialogState extends State<_EditItemDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text("Edit Item",
-          style: TextStyle(color: Colour.pDeepDarkBlue)),
+      title: const Text(
+        "Edit Item",
+        style: TextStyle(color: Colour.pDeepDarkBlue),
+      ),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1593,7 +1715,8 @@ class __EditItemDialogState extends State<_EditItemDialog> {
               decoration: const InputDecoration(labelText: "Quantity"),
               keyboardType: TextInputType.number,
               onChanged: (value) {
-                double quantity = double.tryParse(value) ??
+                double quantity =
+                    double.tryParse(value) ??
                     0; // Defaults to 1 if null/invalid
                 // Update the text field with valid value
                 quantityController.selection = TextSelection.fromPosition(
@@ -1615,7 +1738,8 @@ class __EditItemDialogState extends State<_EditItemDialog> {
               keyboardType: TextInputType.number,
               onChanged: (value) {
                 if (value.isNotEmpty) {
-                  double quantity = double.tryParse(value) ??
+                  double quantity =
+                      double.tryParse(value) ??
                       0; // Defaults to 1 if null/invalid
                   if (quantity < 0) {
                     quantity = 0; // Ensure quantity is at least 1
@@ -1643,8 +1767,9 @@ class __EditItemDialogState extends State<_EditItemDialog> {
             TextField(
               controller: gstPercentageController,
               decoration: const InputDecoration(labelText: "GST %"),
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
             ),
           ],
         ),
@@ -1652,49 +1777,57 @@ class __EditItemDialogState extends State<_EditItemDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text("Cancel",
-              style: TextStyle(color: Colour.pDeepDarkBlue)),
+          child: const Text(
+            "Cancel",
+            style: TextStyle(color: Colour.pDeepDarkBlue),
+          ),
         ),
         TextButton(
           onPressed: () {
-            final double baseTotal = (double.parse(quantityController.text) *
+            final double baseTotal =
+                (double.parse(quantityController.text) *
                     double.parse(unitRateController.text)) -
                 (double.parse(srtController.text) *
                     double.parse(unitRateController.text));
             final double gstPercentage =
                 double.tryParse(gstPercentageController.text) ?? 0.0;
-            final double sgstPercentage =
-                widget.isTaxInvoice ? gstPercentage / 2 : 0.0;
-            final double cgstPercentage =
-                widget.isTaxInvoice ? gstPercentage / 2 : 0.0;
+            final double sgstPercentage = widget.isTaxInvoice
+                ? gstPercentage / 2
+                : 0.0;
+            final double cgstPercentage = widget.isTaxInvoice
+                ? gstPercentage / 2
+                : 0.0;
             final double sgstAmount = baseTotal * sgstPercentage / 100;
             final double cgstAmount = baseTotal * cgstPercentage / 100;
             final double netAmount = widget.isTaxInvoice
                 ? baseTotal + sgstAmount + cgstAmount
                 : baseTotal;
             final updatedItem = widget.item.copyWith(
-                quantity: double.parse(quantityController.text),
-                foc: double.parse(focController.text),
-                packingName: packingNameController.text,
-                unitRate: double.parse(unitRateController.text),
-                totalRate: baseTotal,
-                srtQty: double.parse(srtController.text),
-                gstPercentage: gstPercentage,
-                sgstPercentage: sgstPercentage,
-                cgstPercentage: cgstPercentage,
-                igstPercentage: 0.0,
-                cessPercentage: 0.0,
-                taxableAmount: baseTotal,
-                sgstAmount: sgstAmount,
-                cgstAmount: cgstAmount,
-                igstAmount: 0.0,
-                cessAmount: 0.0,
-                netAmount: netAmount,
-                netRate: netAmount);
+              quantity: double.parse(quantityController.text),
+              foc: double.parse(focController.text),
+              packingName: packingNameController.text,
+              unitRate: double.parse(unitRateController.text),
+              totalRate: baseTotal,
+              srtQty: double.parse(srtController.text),
+              gstPercentage: gstPercentage,
+              sgstPercentage: sgstPercentage,
+              cgstPercentage: cgstPercentage,
+              igstPercentage: 0.0,
+              cessPercentage: 0.0,
+              taxableAmount: baseTotal,
+              sgstAmount: sgstAmount,
+              cgstAmount: cgstAmount,
+              igstAmount: 0.0,
+              cessAmount: 0.0,
+              netAmount: netAmount,
+              netRate: netAmount,
+            );
             Navigator.pop(context, updatedItem);
           },
-          child:
-              const Text("Save", style: TextStyle(color: Colour.pDeepDarkBlue)),
+          child: const Text(
+            "Save",
+            style: TextStyle(color: Colour.pDeepDarkBlue),
+          ),
         ),
       ],
     );

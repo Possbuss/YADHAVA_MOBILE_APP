@@ -1,3 +1,7 @@
+import 'package:Yadhava/core/data/company_session.dart';
+
+import 'company_test_fixture.dart';
+
 import 'package:Yadhava/features/customer/data/client_model.dart';
 import 'package:Yadhava/features/customer/data/local/invoice_draft_local_data_source.dart';
 import 'package:Yadhava/features/customer/presentation/pages/customer_details/model/addItem_model.dart';
@@ -9,6 +13,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    CompanySession.activate(fixtureLogin(1, 1));
   });
 
   test('saves, restores, and clears an unfinished invoice', () async {
@@ -47,7 +52,14 @@ void main() {
     expect(restored.items.single.quantity, 2);
     expect(restored.items.single.totalRate, 51);
 
-    await store.clear();
-    expect(await store.load(), isNull);
+    CompanySession.activate(fixtureLogin(2, 1));
+    final other = InvoiceDraftLocalDataSource();
+    expect(await other.load(), isNull);
+    await expectLater(store.clear(), throwsStateError);
+    CompanySession.activate(fixtureLogin(1, 1));
+    final reopened = InvoiceDraftLocalDataSource();
+    expect((await reopened.load())!.client.id, 42);
+    await reopened.clear();
+    expect(await reopened.load(), isNull);
   });
 }

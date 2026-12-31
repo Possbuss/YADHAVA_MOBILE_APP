@@ -3,34 +3,31 @@ import 'package:jwt_decode_full/jwt_decode_full.dart';
 
 import '../constants/api_constants.dart';
 import '../data/auth_storage.dart';
+import '../data/company_session.dart';
 import '../../features/auth/data/login_model.dart';
 import '../../features/auth/data/refresh_model.dart';
 
 class ApiClient {
   ApiClient._internal()
-      : _authStorage = AuthStorage(),
-        _refreshDio = Dio(
-          BaseOptions(
-            baseUrl: ApiConstants.baseUrl,
-            connectTimeout: const Duration(seconds: 20),
-            receiveTimeout: const Duration(seconds: 20),
-            sendTimeout: const Duration(seconds: 20),
-            headers: const {
-              'Content-Type': 'application/json',
-            },
-          ),
+    : _authStorage = AuthStorage(),
+      _refreshDio = Dio(
+        BaseOptions(
+          baseUrl: ApiConstants.baseUrl,
+          connectTimeout: const Duration(seconds: 20),
+          receiveTimeout: const Duration(seconds: 20),
+          sendTimeout: const Duration(seconds: 20),
+          headers: const {'Content-Type': 'application/json'},
         ),
-        dio = Dio(
-          BaseOptions(
-            baseUrl: ApiConstants.baseUrl,
-            connectTimeout: const Duration(seconds: 20),
-            receiveTimeout: const Duration(seconds: 20),
-            sendTimeout: const Duration(seconds: 20),
-            headers: const {
-              'Content-Type': 'application/json',
-            },
-          ),
-        ) {
+      ),
+      dio = Dio(
+        BaseOptions(
+          baseUrl: ApiConstants.baseUrl,
+          connectTimeout: const Duration(seconds: 20),
+          receiveTimeout: const Duration(seconds: 20),
+          sendTimeout: const Duration(seconds: 20),
+          headers: const {'Content-Type': 'application/json'},
+        ),
+      ) {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
@@ -41,12 +38,32 @@ class ApiClient {
               return;
             }
 
-            await _attachAuthHeaders(options);
+            final scope =
+                options.extra['companySession'] as CompanySession? ??
+                CompanySession.require();
+            scope.check();
+            options.extra['companySession'] = scope;
+            await scope.run(() => _attachAuthHeaders(options, scope));
+            scope.check();
             handler.next(options);
+          } catch (error) {
+            handler.reject(DioException(requestOptions: options, error: error));
+          }
+        },
+        onResponse: (response, handler) {
+          try {
+            final scope =
+                response.requestOptions.extra['companySession']
+                    as CompanySession?;
+            if (scope != null) {
+              scope.check();
+              checkCompanyFields(response.data, scope);
+            }
+            handler.next(response);
           } catch (error) {
             handler.reject(
               DioException(
-                requestOptions: options,
+                requestOptions: response.requestOptions,
                 error: error,
               ),
             );
@@ -59,7 +76,17 @@ class ApiClient {
           }
 
           try {
-            final String? token = await getValidAccessToken(forceRefresh: true);
+            final scope =
+                error.requestOptions.extra['companySession'] as CompanySession?;
+            if (scope == null) {
+              handler.next(error);
+              return;
+            }
+            scope.check();
+            final String? token = await scope.run(
+              () => getValidAccessToken(forceRefresh: true),
+            );
+            scope.check();
             if (token == null || token.isEmpty) {
               handler.next(error);
               return;
@@ -67,8 +94,9 @@ class ApiClient {
 
             error.requestOptions.headers['Authorization'] = 'Bearer $token';
             error.requestOptions.extra['retriedWithFreshToken'] = true;
-            final Response<dynamic> response =
-                await dio.fetch(error.requestOptions);
+            final Response<dynamic> response = await dio.fetch(
+              error.requestOptions,
+            );
             handler.resolve(response);
           } catch (_) {
             handler.next(error);
@@ -85,57 +113,95 @@ class ApiClient {
   final Dio dio;
   final Dio _refreshDio;
   final AuthStorage _authStorage;
-  Future<String?>? _refreshInFlight;
+  final Map<CompanySession, Future<String?>> _refreshInFlight = {};
 
   Future<String?> getValidAccessToken({bool forceRefresh = false}) async {
+    final scope = CompanySession.require();
     final LoginModel? loginModel = await _authStorage.getLogin();
-    if (loginModel == null) {
-      return null;
-    }
-
-    if (!forceRefresh && !_isExpired(loginModel.tokken)) {
+    scope.check();
+    if (loginModel == null) return null;
+    CompanySession.validateToken(
+      loginModel.tokken,
+      scope.companyId,
+      scope.userId,
+    );
+    if (!forceRefresh && !_isExpired(loginModel.tokken))
       return loginModel.tokken;
-    }
-
-    final RefreshModel? refreshModel = await _authStorage.getRefreshToken();
-    if (!forceRefresh &&
-        refreshModel != null &&
-        !_isExpired(refreshModel.accessToken)) {
-      return refreshModel.accessToken;
-    }
-
-    final String refreshToken = (refreshModel?.refreshToken.isNotEmpty ?? false)
-        ? refreshModel!.refreshToken
-        : loginModel.refreshToken;
-
-    if (refreshToken.isEmpty) {
-      return null;
-    }
-
-    return _refreshAccessToken(loginModel, refreshToken);
+    if (loginModel.refreshToken.isEmpty) return null;
+    return _refreshAccessToken(loginModel, loginModel.refreshToken, scope);
   }
 
-  Future<void> _attachAuthHeaders(RequestOptions options) async {
-    final LoginModel? loginModel = await _authStorage.getLogin();
-    if (loginModel == null) {
-      return;
-    }
+  static bool _isCompanyKey(dynamic key) =>
+      key.toString().toLowerCase().replaceAll('_', '') == 'companyid';
 
-    final String? token = await getValidAccessToken();
-    if (token != null && token.isNotEmpty) {
-      options.headers['Authorization'] =
-          options.headers['Authorization'] ?? 'Bearer $token';
+  /// Do not trust a mismatched company in query, body, nested line or reply.
+  static void checkCompanyFields(dynamic value, CompanySession scope) {
+    if (value is FormData) {
+      for (final field in value.fields) {
+        if (_isCompanyKey(field.key))
+          scope.checkCompany(int.tryParse(field.value));
+      }
+    } else if (value is Map) {
+      for (final entry in value.entries) {
+        if (_isCompanyKey(entry.key)) {
+          scope.checkCompany(int.tryParse(entry.value.toString()));
+        } else {
+          checkCompanyFields(entry.value, scope);
+        }
+      }
+    } else if (value is Iterable) {
+      for (final entry in value) {
+        checkCompanyFields(entry, scope);
+      }
     }
+  }
 
-    options.headers['routeId'] =
-        options.headers['routeId'] ?? loginModel.routeId;
-    options.headers['vehicleId'] =
-        options.headers['vehicleId'] ?? loginModel.vehicleId;
-    options.headers['companyId'] =
-        options.headers['companyId'] ?? loginModel.companyId;
-    options.headers['employeeId'] =
-        options.headers['employeeId'] ?? loginModel.employeeId;
-    options.headers['userId'] = options.headers['userId'] ?? loginModel.userId;
+  Future<void> _attachAuthHeaders(
+    RequestOptions options,
+    CompanySession scope,
+  ) async {
+    final loginModel = await _authStorage.getLogin();
+    scope.check();
+    if (loginModel == null) throw StateError('Sign in first.');
+
+    checkCompanyFields(
+      options.uri.queryParametersAll.map(
+        (key, values) =>
+            MapEntry(key, values.length == 1 ? values.single : values),
+      ),
+      scope,
+    );
+    checkCompanyFields(options.data, scope);
+    if (options.data is Map) {
+      for (final entry in (options.data as Map).entries) {
+        if (entry.key.toString().toLowerCase() == 'userid' &&
+            int.tryParse(entry.value.toString()) != scope.userId) {
+          throw StateError('Request user does not match login.');
+        }
+      }
+    }
+    checkCompanyFields(options.headers, scope);
+    final token = await getValidAccessToken();
+    scope.check();
+    if (token == null || token.isEmpty) throw StateError('Sign in again.');
+    // Use the token of the captured authenticated session, not an arbitrary
+    // stale token or a caller-supplied identity header.
+    options.headers.removeWhere(
+      (key, value) => const [
+        'authorization',
+        'companyid',
+        'userid',
+        'routeid',
+        'vehicleid',
+        'employeeid',
+      ].contains(key.toLowerCase()),
+    );
+    options.headers['Authorization'] = 'Bearer $token';
+    options.headers['routeId'] = loginModel.routeId;
+    options.headers['vehicleId'] = loginModel.vehicleId;
+    options.headers['companyId'] = scope.companyId;
+    options.headers['employeeId'] = loginModel.employeeId;
+    options.headers['userId'] = scope.userId;
   }
 
   bool _shouldRetryWithRefresh(DioException error) {
@@ -169,49 +235,38 @@ class ApiClient {
   Future<String?> _refreshAccessToken(
     LoginModel loginModel,
     String refreshToken,
+    CompanySession scope,
   ) async {
-    if (_refreshInFlight != null) {
-      return _refreshInFlight;
-    }
-
-    final Future<String?> refreshFuture = () async {
-      final Response<dynamic> response = await _refreshDio.post(
+    scope.check();
+    final existing = _refreshInFlight[scope];
+    if (existing != null) return existing;
+    final refreshFuture = () async {
+      final response = await _refreshDio.post(
         ApiConstants.refreshToken,
         data: {
-          'userId': loginModel.userId,
+          'userId': scope.userId,
           'userType': loginModel.userType,
-          'companyId': loginModel.companyId,
+          'companyId': scope.companyId,
           'refreshToken': refreshToken,
         },
-        options: Options(
-          extra: const {
-            'requiresAuth': false,
-          },
-        ),
       );
-
+      scope.check();
       if (response.statusCode != 200 ||
           response.data is! Map<String, dynamic>) {
-        throw Exception('Failed to refresh token.');
+        throw StateError('Failed to refresh token.');
       }
-
-      final RefreshModel refreshModel =
-          RefreshModel.fromJson(response.data as Map<String, dynamic>);
-      await _authStorage.storeRefreshToken(refreshModel);
-
-      loginModel.tokken = refreshModel.accessToken;
-      loginModel.refreshToken = refreshModel.refreshToken;
-      await _authStorage.storeLogin(loginModel);
-
-      return refreshModel.accessToken;
+      final refreshed = RefreshModel.fromJson(
+        response.data as Map<String, dynamic>,
+      );
+      await _authStorage.replaceTokens(scope, refreshed);
+      scope.check();
+      return refreshed.accessToken;
     }();
-
-    _refreshInFlight = refreshFuture;
-
+    _refreshInFlight[scope] = refreshFuture;
     try {
       return await refreshFuture;
     } finally {
-      _refreshInFlight = null;
+      _refreshInFlight.remove(scope);
     }
   }
 
@@ -252,7 +307,7 @@ class ApiClient {
       'title',
       'Title',
       'detail',
-      'Detail'
+      'Detail',
     ]) {
       final dynamic value = data[key];
       if (value != null && value.toString().trim().isNotEmpty) {

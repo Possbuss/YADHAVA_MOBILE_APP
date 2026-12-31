@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_bloc.dart';
 import 'dart:async';
 
 import 'package:Yadhava/core/util/local_db_helper.dart';
@@ -14,7 +15,7 @@ import '../../../domain/client_repo.dart';
 part 'client_list_event.dart';
 part 'client_list_state.dart';
 
-class ClientListBloc extends Bloc<ClientListEvent, ClientListState> {
+class ClientListBloc extends CompanyBloc<ClientListEvent, ClientListState> {
   final GetClientListRepo clientListRepo;
   final GetLoginRepo _loginRepo = GetLoginRepo();
   List<ClientModel> _allClients = []; // Store the full client list

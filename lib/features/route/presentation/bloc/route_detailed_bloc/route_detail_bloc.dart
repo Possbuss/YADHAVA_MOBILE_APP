@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_bloc.dart';
 import 'package:Yadhava/core/util/local_db_helper.dart';
 import 'package:Yadhava/features/auth/domain/login_repo.dart';
 import 'package:Yadhava/features/route/presentation/bloc/route_detailed_bloc/route_detail_event.dart';
@@ -6,7 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../repository/route_history_repo.dart';
 
-class RouteDetailsBloc extends Bloc<RouteDetailsEvent, RouteDetailsState> {
+class RouteDetailsBloc extends CompanyBloc<RouteDetailsEvent, RouteDetailsState> {
   RouteRepo repository;
 
   RouteDetailsBloc(this.repository) : super(RouteDetailsInitial()) {

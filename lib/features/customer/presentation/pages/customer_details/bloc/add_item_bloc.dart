@@ -1,3 +1,6 @@
+import 'package:Yadhava/core/data/company_session.dart';
+import 'package:Yadhava/core/data/company_bloc.dart';
+
 import 'dart:developer';
 import 'dart:io';
 
@@ -23,7 +26,7 @@ import '../model/order_model.dart';
 part 'add_item_event.dart';
 part 'add_item_state.dart';
 
-class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
+class AddItemBloc extends CompanyBloc<AddItemEvent, AddItemState> {
   List<ProductMaster> itemsMaster = [];
   List<ProductMaster> addedItems = [];
   //List<ProductItem> addedItems = [];
@@ -36,6 +39,7 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
   int total = 0;
 
   bool _isSavingInvoice = false;
+  final CompanySession? _session = CompanySession.captured;
 
   AddItemBloc(this._orderRepo) : super(AddItemInitial()) {
     on<FetchProductMaster>(_onFetchProductMaster);
@@ -52,36 +56,41 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
   }
 
   Future<void> _onFetchProductMaster(
-      FetchProductMaster event, Emitter<AddItemState> emit) async {
+    FetchProductMaster event,
+    Emitter<AddItemState> emit,
+  ) async {
+    final db = LocalDbHelper();
+    final scope = CompanySession.require();
     try {
-      var db = LocalDbHelper();
-      bool isRefreshNeed = await db.shouldRefreshProductList();
-      LoginModel? storedResponse = await _loginRepo.getUserLoginResponse();
-      if (event.forceRefresh || isRefreshNeed) {
-        LoginModel? storedResponse = await _loginRepo.getUserLoginResponse();
-        String routeUrl =
-            '${ApiConstants.productList}companyId=${storedResponse!.companyId}';
-
-        Response? response = await _apiQuery.getQuery(routeUrl);
-        if (response != null && response.statusCode == 200) {
-          final data = response.data as List<dynamic>;
-          final lastInvoicedetails =
-              data.map((e) => ProductMaster.fromJson(e)).toList();
-          await db.refreshProductList(lastInvoicedetails);
-        } else {
-          emit(ItemsFetchErrorState(
-              'Failed to fetch items: ${response?.statusCode}'));
+      final refresh = await db.shouldRefreshProductList();
+      if (event.forceRefresh || refresh) {
+        final response = await _apiQuery.getQuery(
+          '${ApiConstants.productList}companyId=${scope.companyId}',
+        );
+        if (response?.statusCode != 200 || response?.data is! List) {
+          throw StateError('Product list unavailable.');
         }
+        final products = (response!.data as List)
+            .map((e) => ProductMaster.fromJson(e))
+            .toList();
+        await db.refreshProductList(products);
       }
-      final data = await db.getProductMaster(storedResponse!.companyId);
-      emit(ItemsFetchedState(data));
+      emit(ItemsFetchedState(await db.getProductMaster(scope.companyId)));
     } catch (e) {
-      emit(ItemsFetchErrorState('An unexpected error occurred: $e'));
+      if (!scope.isCurrent) return;
+      final cached = await db.getProductMaster(scope.companyId);
+      if (cached.isNotEmpty) {
+        emit(ItemsFetchedState(cached));
+      } else {
+        emit(ItemsFetchErrorState('Product list unavailable: $e'));
+      }
     }
   }
 
   Future<void> _onFetchItems(
-      FetchItems event, Emitter<AddItemState> emit) async {
+    FetchItems event,
+    Emitter<AddItemState> emit,
+  ) async {
     try {
       var db = LocalDbHelper();
       LoginModel? storedResponse = await _loginRepo.getUserLoginResponse();
@@ -93,17 +102,20 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
   }
 
   void _onSubmitAddItem(SubmitAddItem event, Emitter<AddItemState> emit) {
-    bool itemExists =
-        addedItems.any((item) => item.productName == event.item.productName);
+    bool itemExists = addedItems.any(
+      (item) => item.productName == event.item.productName,
+    );
 
     if (!itemExists) {
       addedItems.add(event.item); // Add the item to the list
       emit(ItemsAddedState(addedItems)); // Emit the updated list
-      emit(const ItemAddedState(
-          'Item added successfully!', false)); // Emit success state
+      emit(
+        const ItemAddedState('Item added successfully!', false),
+      ); // Emit success state
     } else {
-      emit(const ItemAddedState('Item already exists!',
-          true)); // Emit a message indicating the item already exists
+      emit(
+        const ItemAddedState('Item already exists!', true),
+      ); // Emit a message indicating the item already exists
     }
   }
 
@@ -113,7 +125,9 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
   }
 
   Future<void> _onPostItems(
-      PostAddedItems event, Emitter<AddItemState> emit) async {
+    PostAddedItems event,
+    Emitter<AddItemState> emit,
+  ) async {
     if (_isSavingInvoice) return; // 👈 BLOCK duplicates
 
     _isSavingInvoice = true;
@@ -124,8 +138,11 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
       //  LoginModel? storedResponse = await GetLoginRepo().getUserLoginResponse();
 
       int orderId = await saveOrderLocally(event.order);
-      emit(const ItemPostedState(
-          'Order saved locally. It will sync in background.'));
+      emit(
+        const ItemPostedState(
+          'Order saved locally. It will sync in background.',
+        ),
+      );
       addedItems.clear();
       emit(ItemsAddedState(addedItems));
       emit(ItemPostedSuccess('1'));
@@ -137,243 +154,162 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
     }
   }
 
+  bool _isSyncing = false;
+
   Future<void> _syncOrdersInBackground(
-      SyncInvoices event, Emitter<AddItemState> emit) async {
-    emit(SyncingSalesInvoices(
-      initiatedFromHome: event.initiatedFromHome,
-    ));
+    SyncInvoices event,
+    Emitter<AddItemState> emit,
+  ) async {
+    if (_isSyncing) {
+      emit(
+        SalesInvoicesSyncError(
+          'Sync already running for this company.',
+          initiatedFromHome: event.initiatedFromHome,
+        ),
+      );
+      return;
+    }
+    emit(SyncingSalesInvoices(initiatedFromHome: event.initiatedFromHome));
     try {
-      final db = LocalDbHelper();
-      final List<OrderModel> pendingOrders = await db.getPendingOrders();
-
-      for (final order in pendingOrders) {
-        final Response? response = await _apiQuery.postQuery(
-          ApiConstants.createSalesInvoice,
-          order.toJson(),
-        );
-
-        if (response?.statusCode == 200) {
-          bool responseStatus = response?.data['result'] ?? false;
-          if (responseStatus) {
-            var responseMessageMobileSalesInvoice =
-                ResponseMessageMobileSalesInvoice.fromJson(response!.data);
-
-            if (responseMessageMobileSalesInvoice.result) {
-              var db = LocalDbHelper();
-
-              if (responseMessageMobileSalesInvoice.mobileAppSalesInvoiceAll!
-                  .mobileAppSalesInvoiceMaster!.isNotEmpty) {
-                await db.insertInvoices(
-                    responseMessageMobileSalesInvoice
-                        .mobileAppSalesInvoiceAll!.mobileAppSalesInvoiceMaster,
-                    responseMessageMobileSalesInvoice.mobileAppSalesInvoiceAll!
-                        .mobileAppSalesInvoiceMasterDt);
-              }
-
-              await db.clearTransactions();
-              await db.insertTransactions(responseMessageMobileSalesInvoice
-                  .mobileAppSalesDashBoardHome?.mobileAppSalesDashBoard);
-
-              await db.clearProductStocks();
-              await db.insertProductStocks(responseMessageMobileSalesInvoice
-                  .mobileAppSalesDashBoardHome?.mobileAppStockBalanceVans);
-
-              await db.clearSalesSummary();
-              await db.insertSalesSummary(responseMessageMobileSalesInvoice
-                  .mobileAppSalesDashBoardHome?.mobileAppSales);
-
-              await db.clearCreditSummary();
-              await db.insertCreditSummary(responseMessageMobileSalesInvoice
-                  .mobileAppSalesDashBoardHome?.mobileAppSalesCredit);
-
-              await db.clearCashSummary();
-              await db.insertCashSummary(responseMessageMobileSalesInvoice
-                  .mobileAppSalesDashBoardHome?.mobileAppSalesCash);
-
-              await db.clearCashCreditDetails();
-              await db.insertCashCreditDetails(responseMessageMobileSalesInvoice
-                  .mobileAppSalesDashBoardHome
-                  ?.salesInvoiceCollectionCreditCashCustomerImports);
-
-              await db.updateClients(
-                  responseMessageMobileSalesInvoice.clientModel,
-                  order.clientId);
-              await db.updateLastInvoiceData(
-                  responseMessageMobileSalesInvoice.lastInvoiceModel,
-                  order.clientId,
-                  order.companyId);
-              await db.updateRouteHistory(
-                  responseMessageMobileSalesInvoice.routeHistory,
-                  order.routeId,
-                  order.companyId);
-              await db.updateRouteHistoryDetails(
-                  responseMessageMobileSalesInvoice.routeDetails,
-                  order.invoiceDate,
-                  order.routeId,
-                  order.companyId);
-
-              // ✅ Mark local order as "synced"
-              await db.markOrderAsSynced(order.id);
-
-              //emit(const ItemPostedState('order created successfully!'));
-              //emit(ItemPostedSuccess(responseMessageMobileSalesInvoice.iDs));
-              //addedItems.clear();
-
-              //emit(ItemsAddedState(addedItems));
-            } else {
-              //emit(ItemsFetchErrorState('Failed to save items: ${responseMessageMobileSalesInvoice.message}'));
-            }
-          } else {
-            ///emit(const ItemsFetchErrorState('Please check your data'));
-          }
-        } else {
-          //emit(ItemsFetchErrorState('Failed to fetch items: ${response.statusCode}'));
-        }
-      }
-      emit(SalesInvoicesSynced(
-        initiatedFromHome: event.initiatedFromHome,
-      ));
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 401) {
-        emit(SalesInvoicesSyncError(
-          'An error occurred: ${e.message}',
+      await _syncPendingOrders();
+      emit(SalesInvoicesSynced(initiatedFromHome: event.initiatedFromHome));
+    } catch (error) {
+      emit(
+        SalesInvoicesSyncError(
+          'Some invoices remain pending: $error',
           initiatedFromHome: event.initiatedFromHome,
-        ));
-      } else {
-        emit(SalesInvoicesSyncError(
-          'An error occurred: ${e.message}',
-          initiatedFromHome: event.initiatedFromHome,
-        ));
-        //emit(ItemsFetchErrorState('An error occurred: ${e.message}'));
-      }
-    } catch (e) {
-      emit(SalesInvoicesSyncError(
-        'Failed to sync invoices: $e',
-        initiatedFromHome: event.initiatedFromHome,
-      ));
+        ),
+      );
     }
   }
 
-//FetchItems event, Emitter<AddItemState> emit
-
-  bool _isSyncing = false;
-
   Future<void> _syncOrdersInBackgroundLocally([int orderId = 0]) async {
-    bool syncedAnyInvoice = false;
+    if (_isSyncing) return;
     try {
-      if (_isSyncing) {
-        return;
-      }
-
-      _isSyncing = true;
-
-      final db = LocalDbHelper();
-      final List<OrderModel> pendingOrders = await db.getPendingOrders(orderId);
-
-      for (final order in pendingOrders) {
-        final Response? response = await _apiQuery.postQuery(
-          ApiConstants.createSalesInvoice,
-          order.toJson(),
-        );
-
-        if (response?.statusCode == 200) {
-          bool responseStatus = response?.data['result'] ?? false;
-          if (responseStatus) {
-            var responseMessageMobileSalesInvoice =
-                ResponseMessageMobileSalesInvoice.fromJson(response!.data);
-
-            if (responseMessageMobileSalesInvoice.result) {
-              var db = LocalDbHelper();
-
-              if (responseMessageMobileSalesInvoice.mobileAppSalesInvoiceAll!
-                  .mobileAppSalesInvoiceMaster!.isNotEmpty) {
-                await db.insertInvoices(
-                    responseMessageMobileSalesInvoice
-                        .mobileAppSalesInvoiceAll!.mobileAppSalesInvoiceMaster,
-                    responseMessageMobileSalesInvoice.mobileAppSalesInvoiceAll!
-                        .mobileAppSalesInvoiceMasterDt);
-              }
-
-              await db.markOrderAsSynced(order.id);
-              syncedAnyInvoice = true;
-
-              await db.clearTransactions();
-              await db.insertTransactions(responseMessageMobileSalesInvoice
-                  .mobileAppSalesDashBoardHome?.mobileAppSalesDashBoard);
-
-              await db.clearProductStocks();
-              await db.insertProductStocks(responseMessageMobileSalesInvoice
-                  .mobileAppSalesDashBoardHome?.mobileAppStockBalanceVans);
-
-              await db.clearSalesSummary();
-              await db.insertSalesSummary(responseMessageMobileSalesInvoice
-                  .mobileAppSalesDashBoardHome?.mobileAppSales);
-
-              await db.clearCreditSummary();
-              await db.insertCreditSummary(responseMessageMobileSalesInvoice
-                  .mobileAppSalesDashBoardHome?.mobileAppSalesCredit);
-
-              await db.clearCashSummary();
-              await db.insertCashSummary(responseMessageMobileSalesInvoice
-                  .mobileAppSalesDashBoardHome?.mobileAppSalesCash);
-
-              await db.clearCashCreditDetails();
-              await db.insertCashCreditDetails(responseMessageMobileSalesInvoice
-                  .mobileAppSalesDashBoardHome
-                  ?.salesInvoiceCollectionCreditCashCustomerImports);
-
-              await db.updateClients(
-                  responseMessageMobileSalesInvoice.clientModel,
-                  order.clientId);
-              await db.updateLastInvoiceData(
-                  responseMessageMobileSalesInvoice.lastInvoiceModel,
-                  order.clientId,
-                  order.companyId);
-              await db.updateRouteHistory(
-                  responseMessageMobileSalesInvoice.routeHistory,
-                  order.routeId,
-                  order.companyId);
-              await db.updateRouteHistoryDetails(
-                  responseMessageMobileSalesInvoice.routeDetails,
-                  order.invoiceDate,
-                  order.routeId,
-                  order.companyId);
-
-              // ✅ Mark local order as "synced"
-
-              //emit(const ItemPostedState('order created successfully!'));
-              //emit(ItemPostedSuccess(responseMessageMobileSalesInvoice.iDs));
-              //addedItems.clear();
-
-              //emit(ItemsAddedState(addedItems));
-            } else {
-              //emit(ItemsFetchErrorState('Failed to save items: ${responseMessageMobileSalesInvoice.message}'));
-            }
-          } else {
-            ///emit(const ItemsFetchErrorState('Please check your data'));
-          }
-        } else {
-          //emit(ItemsFetchErrorState('Failed to fetch items: ${response.statusCode}'));
-        }
-      }
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 401) {
-        //emit(const ItemsFetchErrorState('Unauthorized: Please check your credentials.'));
-      } else {
-        //emit(ItemsFetchErrorState('An error occurred: ${e.message}'));
-      }
-    } catch (e) {
-      //emit(SalesInvoicesSyncError('An error occurred: ${e.toString()}'));
-    } finally {
-      _isSyncing = false; // always reset
-      if (syncedAnyInvoice) {
+      if (await _syncPendingOrders(orderId) &&
+          !isClosed &&
+          _session?.isCurrent == true)
         add(LocalInvoiceSynced());
-      }
+    } catch (_) {
+      // Retain the durable pending record and original UUID for explicit retry.
+    }
+  }
+
+  Future<bool> _syncPendingOrders([int orderId = 0]) async {
+    final scope = _session;
+    if (scope == null) throw StateError('No authenticated company.');
+    scope.check();
+    if (_isSyncing) return false;
+    _isSyncing = true;
+    try {
+      return await scope.run(() async {
+        final db = LocalDbHelper();
+        final pending = await db.getPendingOrders(orderId);
+        var acknowledged = false;
+        var held = false;
+        for (final order in pending) {
+          scope.checkCompany(order.companyId);
+          if (order.driverId != scope.employeeId ||
+              order.routeId != scope.routeId ||
+              order.vehicleId != scope.vehicleId) {
+            // Same user may have a new assignment. Never send old entries under
+            // the new route/vehicle context; leave them for approved recovery.
+            held = true;
+            continue;
+          }
+          final response = await _apiQuery.postQuery(
+            ApiConstants.createSalesInvoice,
+            order.toJson(),
+          );
+          scope.check();
+          if (response?.statusCode != 200 ||
+              response?.data is! Map ||
+              response!.data['result'] != true) {
+            held = true;
+            continue;
+          }
+          final saved = ResponseMessageMobileSalesInvoice.fromJson(
+            response.data,
+          );
+          if (!saved.result) {
+            held = true;
+            continue;
+          }
+          // The server uses company+UUID for retries. Acknowledge successful
+          // durable response before updating optional read caches.
+          await db.markOrderAsSynced(order.id);
+          acknowledged = true;
+          if (!scope.isCurrent) break;
+          try {
+            final invoices = saved.mobileAppSalesInvoiceAll;
+            if (invoices?.mobileAppSalesInvoiceMaster?.isNotEmpty == true) {
+              await db.insertInvoices(
+                invoices!.mobileAppSalesInvoiceMaster,
+                invoices.mobileAppSalesInvoiceMasterDt,
+              );
+            }
+            final home = saved.mobileAppSalesDashBoardHome;
+            if (home != null) {
+              if (home.mobileAppSalesDashBoard != null) {
+                await db.clearTransactions();
+                await db.insertTransactions(home.mobileAppSalesDashBoard);
+              }
+              if (home.mobileAppStockBalanceVans != null) {
+                await db.clearProductStocks();
+                await db.insertProductStocks(home.mobileAppStockBalanceVans);
+              }
+              if (home.mobileAppSales != null)
+                await db.insertSalesSummary(home.mobileAppSales);
+              if (home.mobileAppSalesCredit != null)
+                await db.insertCreditSummary(home.mobileAppSalesCredit);
+              if (home.mobileAppSalesCash != null)
+                await db.insertCashSummary(home.mobileAppSalesCash);
+              if (home.salesInvoiceCollectionCreditCashCustomerImports !=
+                  null) {
+                await db.insertCashCreditDetails(
+                  home.salesInvoiceCollectionCreditCashCustomerImports,
+                );
+              }
+            }
+            if (saved.clientModel != null)
+              await db.updateClients(saved.clientModel, order.clientId);
+            await db.updateLastInvoiceData(
+              saved.lastInvoiceModel,
+              order.clientId,
+              order.companyId,
+            );
+            if (saved.routeHistory != null)
+              await db.updateRouteHistory(
+                saved.routeHistory,
+                order.routeId,
+                order.companyId,
+              );
+            if (saved.routeDetails != null)
+              await db.updateRouteHistoryDetails(
+                saved.routeDetails,
+                order.invoiceDate,
+                order.routeId,
+                order.companyId,
+              );
+          } catch (_) {
+            // A cache problem must not make an acknowledged invoice pending again.
+          }
+        }
+        if (held)
+          throw StateError(
+            'Review pending invoices or restore their original assignment.',
+          );
+        return acknowledged;
+      });
+    } finally {
+      _isSyncing = false;
     }
   }
 
   Future<void> _onFetchSalesInvoice(
-      FetchSalesInvoice event, Emitter<AddItemState> emit) async {
+    FetchSalesInvoice event,
+    Emitter<AddItemState> emit,
+  ) async {
     emit(SalesInvoiceLoading());
 
     try {
@@ -400,7 +336,9 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
   }
 
   Future<void> _onGeneratePdf(
-      GeneratePdfEvent event, Emitter<AddItemState> emit) async {
+    GeneratePdfEvent event,
+    Emitter<AddItemState> emit,
+  ) async {
     try {
       emit(SalesInvoiceLoading());
 
@@ -481,7 +419,9 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
                   // Table Header
                   pw.Container(
                     padding: const pw.EdgeInsets.symmetric(
-                        vertical: 8, horizontal: 10),
+                      vertical: 8,
+                      horizontal: 10,
+                    ),
                     decoration: pw.BoxDecoration(
                       border: pw.Border.all(),
                       borderRadius: pw.BorderRadius.circular(8),
@@ -501,8 +441,8 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
                   // Table Rows for the current chunk
                   for (int i = 0; i < chunk.length; i++)
                     _buildPdfTableRow(
-                      index:
-                          (globalIndex++).toString(), // Increment global index
+                      index: (globalIndex++)
+                          .toString(), // Increment global index
 
                       item: chunk[i].productName ?? "",
                       quantity: chunk[i].quantity.toString(),
@@ -517,19 +457,20 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
                     children: [
                       pw.SizedBox(),
                       pw.Container(
-                          width: 100,
-                          height: 50,
-                          padding: const pw.EdgeInsets.all(10),
-                          decoration: pw.BoxDecoration(
-                            border: pw.Border.all(),
-                            borderRadius: pw.BorderRadius.circular(8),
-                          ),
-                          child: pw.BarcodeWidget(
-                            barcode: pw.Barcode.qrCode(),
-                            data: event.invoiceNo,
-                          )),
+                        width: 100,
+                        height: 50,
+                        padding: const pw.EdgeInsets.all(10),
+                        decoration: pw.BoxDecoration(
+                          border: pw.Border.all(),
+                          borderRadius: pw.BorderRadius.circular(8),
+                        ),
+                        child: pw.BarcodeWidget(
+                          barcode: pw.Barcode.qrCode(),
+                          data: event.invoiceNo,
+                        ),
+                      ),
                     ],
-                  )
+                  ),
                 ],
               );
             },
@@ -538,8 +479,10 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
       }
 
       // Save the PDF
+      final scope = CompanySession.require();
       final output = await getTemporaryDirectory();
-      final file = File("${output.path}/invoice.pdf");
+      scope.check();
+      final file = File("${output.path}/${scope.suffix}_invoice.pdf");
       await file.writeAsBytes(await pdf.save());
 
       // Open the PDF
@@ -555,10 +498,7 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
       flex: flex,
       child: pw.Text(
         text,
-        style: pw.TextStyle(
-          fontWeight: pw.FontWeight.bold,
-          fontSize: 10,
-        ),
+        style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
       ),
     );
   }
@@ -588,7 +528,7 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
             ],
           ),
         ),
-        pw.Divider(color: PdfColors.black, thickness: 1)
+        pw.Divider(color: PdfColors.black, thickness: 1),
       ],
     );
   }
@@ -596,19 +536,20 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
   pw.Widget _buildPdfCell(String text, {int flex = 1}) {
     return pw.Expanded(
       flex: flex,
-      child: pw.Text(
-        text,
-        style: const pw.TextStyle(fontSize: 10),
-      ),
+      child: pw.Text(text, style: const pw.TextStyle(fontSize: 10)),
     );
   }
 
-// Helper function to split the list into chunks
+  // Helper function to split the list into chunks
   List _splitListIntoChunks(List list, int chunkSize) {
     List chunks = [];
     for (var i = 0; i < list.length; i += chunkSize) {
-      chunks.add(list.sublist(
-          i, i + chunkSize > list.length ? list.length : i + chunkSize));
+      chunks.add(
+        list.sublist(
+          i,
+          i + chunkSize > list.length ? list.length : i + chunkSize,
+        ),
+      );
     }
     return chunks;
   }
@@ -641,7 +582,9 @@ class AddItemBloc extends Bloc<AddItemEvent, AddItemState> {
         total += (chunk[i].totalRate).toInt();
       } catch (e) {
         // Handle invalid totalRate format (e.g., log the error)
-        log("Error parsing totalRate for item at index $i: ${chunk[i].totalRate}");
+        log(
+          "Error parsing totalRate for item at index $i: ${chunk[i].totalRate}",
+        );
       }
     }
   }

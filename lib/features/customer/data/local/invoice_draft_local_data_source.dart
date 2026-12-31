@@ -1,3 +1,5 @@
+import 'package:Yadhava/core/data/company_session.dart';
+
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,7 +28,8 @@ class InvoiceDraft {
     return InvoiceDraft(
       client: ClientModel.fromJson(clientJson),
       items: itemJson.map(ProductItem.fromMap).toList(),
-      savedAt: DateTime.tryParse(json['savedAt']?.toString() ?? '') ??
+      savedAt:
+          DateTime.tryParse(json['savedAt']?.toString() ?? '') ??
           DateTime.now(),
     );
   }
@@ -41,7 +44,9 @@ class InvoiceDraft {
 }
 
 class InvoiceDraftLocalDataSource {
-  static const String _draftKey = 'unfinished_sales_invoice_draft';
+  static const String _legacyKey = 'unfinished_sales_invoice_draft';
+  final CompanySession _scope = CompanySession.require();
+  String get _draftKey => _scope.key(_legacyKey);
 
   Future<SharedPreferences> get _prefs async => SharedPreferences.getInstance();
 
@@ -49,7 +54,9 @@ class InvoiceDraftLocalDataSource {
     required ClientModel client,
     required List<ProductItem> items,
   }) async {
+    _scope.checkCompany(client.companyId);
     final prefs = await _prefs;
+    _scope.check();
     final draft = InvoiceDraft(
       client: client,
       items: List<ProductItem>.from(items),
@@ -60,23 +67,56 @@ class InvoiceDraftLocalDataSource {
 
   Future<InvoiceDraft?> load() async {
     final prefs = await _prefs;
-    final encoded = prefs.getString(_draftKey);
+    _scope.check();
+    var encoded = prefs.getString(_draftKey);
+    // Old drafts were shared across all companies. A single migration is
+    // allowed only for the pre-upgrade authenticated owner and matching client.
+    final marker = _scope.key('legacy_invoice_draft_checked');
+    if (!prefs.containsKey(marker)) {
+      if (encoded == null) {
+        try {
+          final owner = jsonDecode(
+            prefs.getString('legacy_company_scope') ?? '{}',
+          ) as Map;
+          final raw = prefs.getString(_legacyKey);
+          if (raw != null &&
+              owner['companyId'] == _scope.companyId &&
+              owner['userId'] == _scope.userId &&
+              owner['employeeId'] == _scope.employeeId) {
+            final draft = InvoiceDraft.fromJson(
+              Map<String, dynamic>.from(jsonDecode(raw) as Map),
+            );
+            if (draft.client.companyId == _scope.companyId &&
+                draft.client.routeId == owner['routeId']) {
+              _scope.check();
+              await prefs.setString(_draftKey, raw);
+              encoded = raw;
+            }
+          }
+        } catch (_) {}
+      }
+      _scope.check();
+      await prefs.setBool(marker, true);
+    }
     if (encoded == null || encoded.isEmpty) {
       return null;
     }
 
     try {
-      return InvoiceDraft.fromJson(
+      final draft = InvoiceDraft.fromJson(
         Map<String, dynamic>.from(jsonDecode(encoded) as Map),
       );
+      _scope.checkCompany(draft.client.companyId);
+      return draft;
     } catch (_) {
-      await clear();
       return null;
     }
   }
 
   Future<void> clear() async {
     final prefs = await _prefs;
+    _scope.check();
+    await prefs.setBool(_scope.key('legacy_invoice_draft_checked'), true);
     await prefs.remove(_draftKey);
   }
 }

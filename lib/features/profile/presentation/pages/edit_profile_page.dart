@@ -1,3 +1,5 @@
+import 'package:Yadhava/core/data/company_session.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -12,10 +14,7 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
 class EditProfilePage extends StatefulWidget {
-  const EditProfilePage({
-    super.key,
-    required this.initialProfile,
-  });
+  const EditProfilePage({super.key, required this.initialProfile});
 
   final MobileAppUserProfile initialProfile;
 
@@ -44,17 +43,22 @@ class _EditProfilePageState extends State<EditProfilePage> {
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.initialProfile.name);
-    _userNameController =
-        TextEditingController(text: widget.initialProfile.userName);
-    _passwordController =
-        TextEditingController(text: widget.initialProfile.userPassword);
-    _mobileController =
-        TextEditingController(text: widget.initialProfile.mobile);
+    _userNameController = TextEditingController(
+      text: widget.initialProfile.userName,
+    );
+    _passwordController = TextEditingController(
+      text: widget.initialProfile.userPassword,
+    );
+    _mobileController = TextEditingController(
+      text: widget.initialProfile.mobile,
+    );
     _phoneController = TextEditingController(text: widget.initialProfile.phone);
-    _emailController =
-        TextEditingController(text: widget.initialProfile.emailId);
-    _addressController =
-        TextEditingController(text: widget.initialProfile.address);
+    _emailController = TextEditingController(
+      text: widget.initialProfile.emailId,
+    );
+    _addressController = TextEditingController(
+      text: widget.initialProfile.address,
+    );
     _employeeImage = widget.initialProfile.employeeImage;
     _localImagePath = widget.initialProfile.localImagePath;
   }
@@ -274,8 +278,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
       return null;
     }
 
-    final String normalizedValue =
-        value.contains(',') ? value.substring(value.indexOf(',') + 1) : value;
+    final String normalizedValue = value.contains(',')
+        ? value.substring(value.indexOf(',') + 1)
+        : value;
 
     try {
       return base64Decode(normalizedValue);
@@ -298,8 +303,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final String normalizedBaseUrl = ApiConstants.baseUrl.endsWith('/')
         ? ApiConstants.baseUrl
         : '${ApiConstants.baseUrl}/';
-    final String normalizedPath =
-        trimmedValue.startsWith('/') ? trimmedValue.substring(1) : trimmedValue;
+    final String normalizedPath = trimmedValue.startsWith('/')
+        ? trimmedValue.substring(1)
+        : trimmedValue;
     return '$normalizedBaseUrl$normalizedPath';
   }
 
@@ -377,9 +383,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
   }
 
   Future<String> _saveProfileImageLocally(XFile file) async {
+    final scope = CompanySession.require();
     final Directory appDirectory = await getApplicationDocumentsDirectory();
+    scope.check();
     final Directory profileDirectory = Directory(
-      path.join(appDirectory.path, 'employee_profile_images'),
+      path.join(appDirectory.path, scope.key('employee_profile_images')),
     );
 
     if (!await profileDirectory.exists()) {

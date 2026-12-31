@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_bloc.dart';
 import 'package:bloc/bloc.dart';
 import 'package:dio/dio.dart';
 import '../../../../../core/util/local_db_helper.dart';
@@ -6,7 +7,7 @@ import '../../../model/response_message_recipts_payments.dart';
 import 'create_voucher_event.dart';
 import 'create_voucher_state.dart';
 
-class VoucherUpdateBloc extends Bloc<VoucherUpdateEvent, VoucherUpdateState> {
+class VoucherUpdateBloc extends CompanyBloc<VoucherUpdateEvent, VoucherUpdateState> {
   final CashReceiptRepo cashReceiptRepo;
 
   VoucherUpdateBloc(this.cashReceiptRepo) : super(VoucherUpdateInitial()) {

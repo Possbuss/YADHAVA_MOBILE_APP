@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -7,7 +8,7 @@ import '../../../../domain/totalSalesRepo.dart';
 part 'total_sales_event.dart';
 part 'total_sales_state.dart';
 
-class TotalSalesBloc extends Bloc<TotalSalesEvent, TotalSalesState> {
+class TotalSalesBloc extends CompanyBloc<TotalSalesEvent, TotalSalesState> {
   final Totalsalesrepo totalsalesrepo;
   List<SalesTransactions> _alltransactions = [];
   TotalSalesBloc(this.totalsalesrepo) : super(TotalSalesInitial()) {

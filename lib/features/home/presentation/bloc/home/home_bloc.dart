@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_bloc.dart';
 import 'package:Yadhava/features/home/data/home_data.dart';
 import 'package:Yadhava/features/home/domain/homerepo.dart';
 import 'package:flutter/foundation.dart';
@@ -9,7 +10,7 @@ import '../../../../../core/util/local_db_helper.dart';
 part 'home_event.dart';
 part 'home_state.dart';
 
-class HomeBloc extends Bloc<HomeEvent, HomeState> {
+class HomeBloc extends CompanyBloc<HomeEvent, HomeState> {
   final HomeRepository homeRepository;
 
   late MobileAppSalesDashBoardHome _mobileAppSalesDashBoardHome;

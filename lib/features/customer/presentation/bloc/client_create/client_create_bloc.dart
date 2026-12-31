@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_bloc.dart';
 import 'dart:developer';
 import 'package:Yadhava/features/customer/data/client_model_response.dart';
 import 'package:flutter/cupertino.dart';
@@ -11,7 +12,7 @@ import 'package:Yadhava/core/util/local_db_helper.dart';
 part 'client_create_event.dart';
 part 'client_create_state.dart';
 
-class ClientCreateBloc extends Bloc<ClientCreateEvent, ClientCreateState> {
+class ClientCreateBloc extends CompanyBloc<ClientCreateEvent, ClientCreateState> {
   late ClientModelResponse _clientModelResponse;
 
   final CreateClientListRepo createClientListRepo;

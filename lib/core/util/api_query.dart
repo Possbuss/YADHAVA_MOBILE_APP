@@ -1,22 +1,22 @@
 import 'package:dio/dio.dart';
 
 import '../../core/network/api_client.dart';
+import '../data/company_session.dart';
 
 class ApiQuery {
   final Dio _dio;
   final ApiClient _apiClient;
 
-  static final ApiQuery _instance = ApiQuery._internal();
-  factory ApiQuery() => _instance;
-  ApiQuery._internal()
-      : _apiClient = ApiClient(),
-        _dio = ApiClient().dio;
+  final CompanySession? _scope = CompanySession.captured;
+  ApiQuery() : _apiClient = ApiClient(), _dio = ApiClient().dio;
 
   Future<Options> authOptions({
     String? token,
     Map<String, dynamic>? extraHeaders,
     bool requiresAuth = true,
   }) async {
+    final scope = requiresAuth ? (_scope ?? CompanySession.require()) : null;
+    scope?.check();
     return Options(
       headers: {
         if (token != null) 'Authorization': 'Bearer $token',
@@ -24,18 +24,13 @@ class ApiQuery {
       },
       extra: {
         'requiresAuth': requiresAuth,
+        if (scope != null) 'companySession': scope,
       },
     );
   }
 
-  Future<Response?> getQuery(
-    String routeUrl, [
-    String? token,
-  ]) async {
-    return _performGet(
-      routeUrl,
-      token: token,
-    );
+  Future<Response?> getQuery(String routeUrl, [String? token]) async {
+    return _performGet(routeUrl, token: token);
   }
 
   Future<Response?> _performGet(
@@ -79,7 +74,7 @@ class ApiQuery {
         throw Exception(' status code ${response.statusCode}');
       }
     } on DioException catch (e) {
-      throw _apiClient.mapDioException(e);
+      rethrow;
     } catch (e) {
       rethrow;
     }
@@ -104,11 +99,7 @@ class ApiQuery {
       );
     }
 
-    return _performPost(
-      routeUrl,
-      data,
-      token: token,
-    );
+    return _performPost(routeUrl, data, token: token);
   }
 
   Future<Response?> postQueryWithTimeout(
@@ -208,11 +199,7 @@ class ApiQuery {
       );
     }
 
-    return _performUpdate(
-      routeUrl,
-      data,
-      token: token,
-    );
+    return _performUpdate(routeUrl, data, token: token);
   }
 
   Future<Response?> _performUpdate(
@@ -248,14 +235,8 @@ class ApiQuery {
     }
   }
 
-  Future<Response?> deleteQuery(
-    String routeUrl, [
-    String? token,
-  ]) async {
-    return _performDelete(
-      routeUrl,
-      token: token,
-    );
+  Future<Response?> deleteQuery(String routeUrl, [String? token]) async {
+    return _performDelete(routeUrl, token: token);
   }
 
   Future<Response?> _performDelete(

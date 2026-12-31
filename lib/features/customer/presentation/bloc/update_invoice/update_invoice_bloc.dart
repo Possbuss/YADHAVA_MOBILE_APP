@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_bloc.dart';
 import 'dart:async';
 
 import 'package:bloc/bloc.dart';
@@ -6,7 +7,7 @@ import '../../../domain/inventory_update_repo.dart';
 import 'update_invoice_event.dart';
 import 'update_invoice_state.dart';
 
-class UpdateInvoiceBloc extends Bloc<UpdateInvoiceEvent, UpdateInvoiceState> {
+class UpdateInvoiceBloc extends CompanyBloc<UpdateInvoiceEvent, UpdateInvoiceState> {
   final InvoiceRepository invoiceRepository;
 
   UpdateInvoiceBloc({required this.invoiceRepository})

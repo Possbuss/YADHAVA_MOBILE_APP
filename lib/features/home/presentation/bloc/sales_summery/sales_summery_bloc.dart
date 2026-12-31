@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_bloc.dart';
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:meta/meta.dart';
@@ -8,7 +9,7 @@ import '../../../domain/salessummeryrepo.dart';
 part 'sales_summery_event.dart';
 part 'sales_summery_state.dart';
 
-class SalesSummeryBloc extends Bloc<SalesSummeryEvent, SalesSummeryState> {
+class SalesSummeryBloc extends CompanyBloc<SalesSummeryEvent, SalesSummeryState> {
   final SalesSummaryRepository salesSummaryRepository;
   List<SalesSummery> _allstocks = [];
 

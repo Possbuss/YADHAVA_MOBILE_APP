@@ -157,6 +157,7 @@ import 'package:Yadhava/features/splash/data/getall_company_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
+
 import '../../../../auth/data/login_model.dart';
 import '../../../../auth/domain/login_repo.dart';
 import '../../../../splash/domain/repository.dart';
@@ -206,8 +207,6 @@ class _VoucherScreenState extends State<VoucherScreen> {
     return DateFormat('yyyy-MM-dd').format(DateTime.now());
   }
 
-
-
   @override
   void dispose() {
     transactionYearController.dispose();
@@ -219,9 +218,12 @@ class _VoucherScreenState extends State<VoucherScreen> {
   }
 
   Future<void> getFirstCompanyId() async {
-    List<GetAllCompanyModel> companies =
-        await companyListRepo.getStoredCompanyDetails();
-    UPIId = (companies.isNotEmpty ? companies.first.upiId : null)!;
+    List<GetAllCompanyModel> companies = await companyListRepo
+        .getStoredCompanyDetails();
+    final login = await loginRepo.getUserLoginResponse();
+    if (!mounted || login == null) return;
+    final selected = companies.where((c) => c.companyId == login.companyId);
+    UPIId = selected.isEmpty ? '' : selected.first.upiId;
   }
 
   void onDropdownChangedPayMode(String value) {
@@ -285,9 +287,6 @@ class _VoucherScreenState extends State<VoucherScreen> {
         child: BlocConsumer<VoucherBloc, VoucherState>(
           listener: (context, state) {
             if (state is VoucherSuccess) {
-
-
-
               //_getReceipttData();
 
               final id = state.voucherId;
@@ -296,8 +295,9 @@ class _VoucherScreenState extends State<VoucherScreen> {
                 builder: (context) {
                   return AlertDialog(
                     title: const Text("Success"),
-                    content:
-                        Text("Voucher Created  Successfully!\nVoucher No: $id"),
+                    content: Text(
+                      "Voucher Created  Successfully!\nVoucher No: $id",
+                    ),
                     actions: [
                       TextButton(
                         onPressed: () {
@@ -312,9 +312,9 @@ class _VoucherScreenState extends State<VoucherScreen> {
                 },
               );
             } else if (state is VoucherFailure) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text("Something Went Wrong")),
-              );
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text("Something Went Wrong")));
             }
           },
           builder: (context, state) {
@@ -324,19 +324,18 @@ class _VoucherScreenState extends State<VoucherScreen> {
                 child: Column(
                   children: [
                     ReusableVoucherTextField(
-                        validator: (value) {
-                          if (value!.isEmpty) {
-                            return "required";
-                          }
-                          return null;
-                        },
-                        keyboardType: TextInputType.number,
-                        label: 'Paid Amount',
-                        hintText: "Enter Paid Amount",
-                        controller: paidAmountController),
-                    const SizedBox(
-                      height: 8,
+                      validator: (value) {
+                        if (value!.isEmpty) {
+                          return "required";
+                        }
+                        return null;
+                      },
+                      keyboardType: TextInputType.number,
+                      label: 'Paid Amount',
+                      hintText: "Enter Paid Amount",
+                      controller: paidAmountController,
                     ),
+                    const SizedBox(height: 8),
                     ReusableVoucherTextField(
                       validator: (value) {
                         if (value!.isEmpty) {
@@ -352,17 +351,15 @@ class _VoucherScreenState extends State<VoucherScreen> {
                           lastDate: DateTime(2100),
                         );
                         if (pickedDate != null) {
-                          voucherDateController.text =
-                              DateFormat('yyyy-MM-dd').format(pickedDate);
+                          voucherDateController.text = DateFormat('yyyy-MM-dd')
+                              .format(pickedDate);
                         }
                       },
                       label: "Voucher Date",
                       hintText: "Voucher Date",
                       controller: voucherDateController,
                     ),
-                    const SizedBox(
-                      height: 8,
-                    ),
+                    const SizedBox(height: 8),
                     VoucherCustomDropDown(
                       validator: (value) {
                         if (selectedPayMode.isEmpty ||
@@ -376,9 +373,7 @@ class _VoucherScreenState extends State<VoucherScreen> {
                       onChanged: onDropdownChangedPayMode,
                       label: 'Payment Mode',
                     ),
-                    const SizedBox(
-                      height: 8,
-                    ),
+                    const SizedBox(height: 8),
                     VoucherCustomDropDown(
                       validator: (value) {
                         if (selectedVoucherType.isEmpty ||
@@ -400,44 +395,46 @@ class _VoucherScreenState extends State<VoucherScreen> {
                               if (_formKey.currentState!.validate()) {
                                 print("ccccccccccccccccccccc");
                                 print("validated");
-                                LoginModel? storedResponse =
-                                    await loginRepo.getUserLoginResponse();
+                                LoginModel? storedResponse = await loginRepo
+                                    .getUserLoginResponse();
                                 DateTime startDate = DateTime.now();
-                                String formattedStartDate =
-                                    DateFormat('yyyy-MM-dd').format(startDate);
+                                String formattedStartDate = DateFormat(
+                                  'yyyy-MM-dd',
+                                ).format(startDate);
                                 if (selectedPayMode.isNotEmpty &&
                                     selectedVoucherType.isNotEmpty) {
-
-
                                   final CashReceiptModel voucherData =
-                                  CashReceiptModel(
-                                      companyId: storedResponse!.companyId,
-                                      customerId: widget.clientId ?? 0,
-                                      customerName: "",
-                                      voucherNo: "",
-                                      voucherDate: voucherDateController.text,
-                                      payMode: selectedPayMode,
-                                      voucherType: selectedVoucherType,
-                                      paidAmount: double.parse(paidAmountController.text),
-                                      transactionYear: DateFormat('yyyy').format(DateTime.now()),
-                                      userId: storedResponse.userId,
-                                      vehicleId: storedResponse.vehicleId,
-                                      routeId: storedResponse.routeId,
-                                      driverId: storedResponse.employeeId
+                                      CashReceiptModel(
+                                        companyId: storedResponse!.companyId,
+                                        customerId: widget.clientId ?? 0,
+                                        customerName: "",
+                                        voucherNo: "",
+                                        voucherDate: voucherDateController.text,
+                                        payMode: selectedPayMode,
+                                        voucherType: selectedVoucherType,
+                                        paidAmount: double.parse(
+                                          paidAmountController.text,
+                                        ),
+                                        transactionYear: DateFormat('yyyy')
+                                            .format(DateTime.now()),
+                                        userId: storedResponse.userId,
+                                        vehicleId: storedResponse.vehicleId,
+                                        routeId: storedResponse.routeId,
+                                        driverId: storedResponse.employeeId,
+                                      );
+
+                                  context.read<VoucherBloc>().add(
+                                    CreateVoucherEvent(voucherData),
                                   );
-
-
-                                  context
-                                      .read<VoucherBloc>()
-                                      .add(CreateVoucherEvent(voucherData));
                                 }
                               } else {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                        content: Text('Enter paid amount')));
+                                  SnackBar(content: Text('Enter paid amount')),
+                                );
                               }
                             },
-                            B_text: "Create Voucher")
+                            B_text: "Create Voucher",
+                          ),
                   ],
                 ),
               ),
@@ -446,6 +443,5 @@ class _VoucherScreenState extends State<VoucherScreen> {
         ),
       ),
     );
-
   }
 }

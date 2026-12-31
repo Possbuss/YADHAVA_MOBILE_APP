@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_bloc.dart';
 import 'package:Yadhava/features/home/data/cash_credit_details.dart';
 import 'package:Yadhava/features/home/domain/cashcreditsummeryRepo.dart';
 import 'package:equatable/equatable.dart';
@@ -7,7 +8,7 @@ part 'cash_credit_summery_event.dart';
 part 'cash_credit_summery_state.dart';
 
 class CashCreditSummeryBloc
-    extends Bloc<CashCreditSummeryListEvent, CashCreditSummeryState> {
+    extends CompanyBloc<CashCreditSummeryListEvent, CashCreditSummeryState> {
   final CashCreditSummaryRepository cashCreditSummaryRepository;
   List<CashCreditDetailsModel> _cashSummery = [];
 

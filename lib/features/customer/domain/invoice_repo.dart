@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_session.dart';
 
 import 'package:Yadhava/features/customer/model/mobile_app_sales_Invoice_all.dart';
 
@@ -11,6 +12,7 @@ import '../../auth/domain/login_repo.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class InvoiceRepo {
+  final CompanySession? _scope = CompanySession.captured;
   final ApiQuery apiQuery = ApiQuery();
   GetLoginRepo loginRepo = GetLoginRepo();
   Session session = Session();
@@ -26,32 +28,38 @@ class InvoiceRepo {
       int clientId = 0;
 
       var syncStatus = await getInvoiceSyncStatus();
-      if(syncStatus == "SYNCED"){
+      if (syncStatus == "SYNCED") {
         return true;
-      }
-      else{
-
-
+      } else {
         String token = await session.tokenExpired();
         final response = await apiQuery.getQuery(
-            "${ApiConstants.mobileAppInvoices}salesmanId=$salesmanId&routeId=$routeId&vehicleId=$vehicleId&companyId=$companyId&clientId=$clientId",
-            token);
+          "${ApiConstants.mobileAppInvoices}salesmanId=$salesmanId&routeId=$routeId&vehicleId=$vehicleId&companyId=$companyId&clientId=$clientId",
+          token,
+        );
 
         if (response != null && response.statusCode == 200) {
-          mobileAppSalesInvoiceAll =
-              MobileAppSalesInvoiceAll.fromJson(response.data);
+          mobileAppSalesInvoiceAll = MobileAppSalesInvoiceAll.fromJson(
+            response.data,
+          );
 
           final db = LocalDbHelper();
 
-          if (mobileAppSalesInvoiceAll.mobileAppSalesInvoiceMaster!.isNotEmpty) {
+          if (mobileAppSalesInvoiceAll
+              .mobileAppSalesInvoiceMaster!
+              .isNotEmpty) {
             await db.clearInvoiceTablesAll(companyId);
             await db.insertInvoices(
-                mobileAppSalesInvoiceAll.mobileAppSalesInvoiceMaster,
-                mobileAppSalesInvoiceAll.mobileAppSalesInvoiceMasterDt);
+              mobileAppSalesInvoiceAll.mobileAppSalesInvoiceMaster,
+              mobileAppSalesInvoiceAll.mobileAppSalesInvoiceMasterDt,
+            );
           }
 
           SharedPreferences prefs = await SharedPreferences.getInstance();
-          prefs.setString("INVOICE_SYNC", "SYNCED");
+          _scope?.check();
+          await prefs.setString(
+            (_scope ?? CompanySession.require()).key('INVOICE_SYNC'),
+            "SYNCED",
+          );
 
           return true;
         } else if (response != null &&
@@ -60,7 +68,6 @@ class InvoiceRepo {
         } else {
           return false;
         }
-
       }
     } catch (ex) {
       return false;
@@ -69,10 +76,16 @@ class InvoiceRepo {
 
   Future<String?> getInvoiceSyncStatus() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
-    if (prefs.getString("INVOICE_SYNC") == null) {
+    _scope?.check();
+    if (prefs.getString(
+          (_scope ?? CompanySession.require()).key('INVOICE_SYNC'),
+        ) ==
+        null) {
       return null;
     } else {
-      String? invoiceSync = prefs.getString("INVOICE_SYNC");
+      String? invoiceSync = prefs.getString(
+        (_scope ?? CompanySession.require()).key('INVOICE_SYNC'),
+      );
       return invoiceSync;
     }
   }
@@ -93,7 +106,6 @@ class InvoiceRepo {
       var result = await db.getAllInvoices(clientId, vehicleId, companyId);
       return result;
 
-
       var isEmpty = await db.isEmptyInvoice(clientId, companyId);
 
       if (!isEmpty) {
@@ -107,20 +119,24 @@ class InvoiceRepo {
 
         String token = await session.tokenExpired();
         final response = await apiQuery.getQuery(
-            "${ApiConstants.mobileAppInvoices}salesmanId=$salesmanId&routeId=$routeId&vehicleId=$vehicleId&companyId=$companyId&clientId=$clientId",
-            token);
+          "${ApiConstants.mobileAppInvoices}salesmanId=$salesmanId&routeId=$routeId&vehicleId=$vehicleId&companyId=$companyId&clientId=$clientId",
+          token,
+        );
 
         if (response != null && response.statusCode == 200) {
           final data = response.data;
-          mobileAppSalesInvoiceAll =
-              MobileAppSalesInvoiceAll.fromJson(response.data);
+          mobileAppSalesInvoiceAll = MobileAppSalesInvoiceAll.fromJson(
+            response.data,
+          );
 
           if (mobileAppSalesInvoiceAll
-              .mobileAppSalesInvoiceMaster!.isNotEmpty) {
+              .mobileAppSalesInvoiceMaster!
+              .isNotEmpty) {
             await db.clearInvoiceTables(clientId, companyId);
             await db.insertInvoices(
-                mobileAppSalesInvoiceAll.mobileAppSalesInvoiceMaster,
-                mobileAppSalesInvoiceAll.mobileAppSalesInvoiceMasterDt);
+              mobileAppSalesInvoiceAll.mobileAppSalesInvoiceMaster,
+              mobileAppSalesInvoiceAll.mobileAppSalesInvoiceMasterDt,
+            );
           }
           var result = await db.getAllInvoices(clientId, vehicleId, companyId);
           return result;
@@ -144,7 +160,7 @@ class InvoiceRepo {
     try {
       final Map<String, dynamic> payload = {
         "invoiceNo": invoiceNo,
-        "companyId": 1,
+        "companyId": companyId,
       };
 
       final response = await apiQuery.postQuery(
@@ -163,12 +179,14 @@ class InvoiceRepo {
         }
       } else {
         print(
-            "Failed to delete MobileAppSalesInvoice: ${response?.statusCode}");
+          "Failed to delete MobileAppSalesInvoice: ${response?.statusCode}",
+        );
         throw Exception('Failed to delete MobileAppSalesInvoice');
       }
     } catch (ex) {
       throw Exception(
-          'Failed to delete MobileAppSalesInvoice: ${ex.toString()}');
+        'Failed to delete MobileAppSalesInvoice: ${ex.toString()}',
+      );
     }
   }
 }

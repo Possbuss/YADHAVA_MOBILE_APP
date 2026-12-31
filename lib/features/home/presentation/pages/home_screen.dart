@@ -1,3 +1,5 @@
+import 'package:Yadhava/features/splash/domain/repository.dart';
+
 //import 'dart:ffi';
 import 'dart:io';
 import 'dart:convert';
@@ -76,15 +78,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
         // Dashboard figures must be read from the server when the home page
         // opens.  Otherwise an earlier zero-value local cache wins forever.
-        context
-            .read<HomeBloc>()
-            .add(HomeGetEvent(formattedDate, forceRefresh: true));
+        context.read<HomeBloc>().add(
+          HomeGetEvent(formattedDate, forceRefresh: true),
+        );
         context.read<LastInvoiceBloc>().add(FetchLastInvoice(0));
         context.read<AddItemBloc>().add(FetchProductMaster());
 
-        context
-            .read<InvoiceBloc>()
-            .add(FetchInvoiceAllEvent(companyId: companyId, routeId: routeId));
+        context.read<InvoiceBloc>().add(
+          FetchInvoiceAllEvent(companyId: companyId, routeId: routeId),
+        );
 
         context.read<LastInvoiceBloc>().add(SyncLastInvoices(0));
       }
@@ -113,9 +115,15 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) {
       return false;
     }
-    final companies = await LocalDbHelper().getAllCompany();
-    final selectedCompany =
-        companies.where((company) => company.companyId == response.companyId);
+    final repository = GetCompanyListRepo();
+    try {
+      await repository.refreshCompanyDetails(response.companyId);
+    } catch (_) {}
+    final companies = await repository.getStoredCompanyDetails();
+    if (!mounted) return false;
+    final selectedCompany = companies.where(
+      (company) => company.companyId == response.companyId,
+    );
     setState(() {
       userName = response.employeeName.trim().isNotEmpty
           ? response.employeeName
@@ -154,11 +162,11 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.pop(context);
     final MobileAppUserProfile? updatedProfile =
         await Navigator.push<MobileAppUserProfile>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => EditProfilePage(initialProfile: profile),
-      ),
-    );
+          context,
+          MaterialPageRoute(
+            builder: (_) => EditProfilePage(initialProfile: profile),
+          ),
+        );
 
     if (!mounted || updatedProfile == null) {
       return;
@@ -196,8 +204,9 @@ class _HomeScreenState extends State<HomeScreen> {
       return null;
     }
 
-    final String normalizedValue =
-        value.contains(',') ? value.substring(value.indexOf(',') + 1) : value;
+    final String normalizedValue = value.contains(',')
+        ? value.substring(value.indexOf(',') + 1)
+        : value;
 
     try {
       return base64Decode(normalizedValue);
@@ -220,8 +229,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final String normalizedBaseUrl = ApiConstants.baseUrl.endsWith('/')
         ? ApiConstants.baseUrl
         : '${ApiConstants.baseUrl}/';
-    final String normalizedPath =
-        trimmedValue.startsWith('/') ? trimmedValue.substring(1) : trimmedValue;
+    final String normalizedPath = trimmedValue.startsWith('/')
+        ? trimmedValue.substring(1)
+        : trimmedValue;
     return '$normalizedBaseUrl$normalizedPath';
   }
 
@@ -264,18 +274,13 @@ class _HomeScreenState extends State<HomeScreen> {
         // tables. Reload from that cache so Home is current when the user
         // returns, without making another network request.
         context.read<HomeBloc>().add(
-              HomeGetEvent(
-                DateFormat('yyyy-MM-dd').format(DateTime.now()),
-              ),
-            );
+          HomeGetEvent(DateFormat('yyyy-MM-dd').format(DateTime.now())),
+        );
       },
       child: DefaultTabController(
         length: 5,
         child: Scaffold(
-          appBar: HomeAppBar(
-            userName: userName,
-            companyName: companyName,
-          ),
+          appBar: HomeAppBar(userName: userName, companyName: companyName),
           drawer: Drawer(
             backgroundColor: Colour.pContainerBlack,
             child: SafeArea(
@@ -285,8 +290,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.fromLTRB(24, 20, 16, 20),
-                    decoration:
-                        const BoxDecoration(color: Colour.pContainerBlack),
+                    decoration: const BoxDecoration(
+                      color: Colour.pContainerBlack,
+                    ),
                     child: Stack(
                       children: [
                         Column(
@@ -370,8 +376,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   // 📊 Customer Summary
                   const Padding(
-                    padding:
-                        EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 16.0,
+                      vertical: 8.0,
+                    ),
                     child: Text(
                       "Customer Summary",
                       style: TextStyle(
@@ -382,8 +390,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   ListTile(
-                    leading:
-                        const Icon(Icons.check_circle, color: Colors.green),
+                    leading: const Icon(
+                      Icons.check_circle,
+                      color: Colors.green,
+                    ),
                     title: const Text(
                       "Active Customers",
                       style: TextStyle(color: Colors.white),
@@ -434,8 +444,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   const Divider(color: Colors.white54),
                   const Padding(
-                    padding:
-                        EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 16.0,
+                      vertical: 8.0,
+                    ),
                     child: Text(
                       "Sales",
                       style: TextStyle(
@@ -457,12 +469,18 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: _openSalesOrders,
                   ),
                   ListTile(
-                    leading:
-                        const Icon(Icons.print_outlined, color: Colors.white),
-                    title: const Text('Thermal Printer',
-                        style: TextStyle(color: Colors.white)),
-                    subtitle: const Text('Connect 3-inch printer',
-                        style: TextStyle(color: Colors.white70, fontSize: 12)),
+                    leading: const Icon(
+                      Icons.print_outlined,
+                      color: Colors.white,
+                    ),
+                    title: const Text(
+                      'Thermal Printer',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    subtitle: const Text(
+                      'Connect 3-inch printer',
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
                     onTap: () async {
                       Navigator.pop(context);
                       await Navigator.push(
@@ -474,12 +492,18 @@ class _HomeScreenState extends State<HomeScreen> {
                     },
                   ),
                   ListTile(
-                    leading: const Icon(Icons.add_circle_outline,
-                        color: Colors.white),
-                    title: const Text('Center + button',
-                        style: TextStyle(color: Colors.white)),
-                    subtitle: const Text('Choose its default action',
-                        style: TextStyle(color: Colors.white70, fontSize: 12)),
+                    leading: const Icon(
+                      Icons.add_circle_outline,
+                      color: Colors.white,
+                    ),
+                    title: const Text(
+                      'Center + button',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    subtitle: const Text(
+                      'Choose its default action',
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
                     onTap: () async {
                       Navigator.pop(context);
                       await Navigator.push(
@@ -493,8 +517,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   const Divider(color: Colors.white54),
                   const Padding(
-                    padding:
-                        EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 16.0,
+                      vertical: 8.0,
+                    ),
                     child: Text(
                       'Earnings',
                       style: TextStyle(
@@ -565,16 +591,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   // 🚪 Logout
                   ListTile(
                     leading: const Icon(Icons.logout, color: Colors.red),
-                    title: const Text("Logout",
-                        style: TextStyle(color: Colors.white)),
+                    title: const Text(
+                      "Logout",
+                      style: TextStyle(color: Colors.white),
+                    ),
                     onTap: () {
                       Navigator.pop(context);
                       // TODO: handle logout
                     },
                   ),
                   ListTile(
-                    leading:
-                        const Icon(Icons.help_outline, color: Colors.white),
+                    leading: const Icon(
+                      Icons.help_outline,
+                      color: Colors.white,
+                    ),
                     title: const Text(
                       "Help",
                       style: TextStyle(color: Colors.white),
@@ -604,26 +634,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 // const SizedBox(height: 8),
 
                 TabBar(
-                    indicatorColor: Colors.transparent,
-                    labelStyle: AppTextThemes.h7,
-                    isScrollable: true,
-                    tabs: [
-                      Tab(
-                        text: "Collection Details",
-                      ),
-                      Tab(
-                        text: "Stock Details",
-                      ),
-                      Tab(
-                        text: "Sales Summary",
-                      ),
-                      Tab(
-                        text: "Credit Summary",
-                      ),
-                      Tab(
-                        text: "Cash/Bank Summary",
-                      ),
-                    ]),
+                  indicatorColor: Colors.transparent,
+                  labelStyle: AppTextThemes.h7,
+                  isScrollable: true,
+                  tabs: [
+                    Tab(text: "Collection Details"),
+                    Tab(text: "Stock Details"),
+                    Tab(text: "Sales Summary"),
+                    Tab(text: "Credit Summary"),
+                    Tab(text: "Cash/Bank Summary"),
+                  ],
+                ),
 
                 Expanded(
                   child: TabBarView(
@@ -648,27 +669,19 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 Widget stockDetails() {
-  return Column(
-    children: [const StockTableHeader(), const StockRow()],
-  );
+  return Column(children: [const StockTableHeader(), const StockRow()]);
 }
 
 Widget salesSummery() {
-  return Column(
-    children: [const SalesTableHeader(), const SalesRow()],
-  );
+  return Column(children: [const SalesTableHeader(), const SalesRow()]);
 }
 
 Widget creditSummery() {
-  return Column(
-    children: [const CreditTableHeader(), const creditTableRow()],
-  );
+  return Column(children: [const CreditTableHeader(), const creditTableRow()]);
 }
 
 Widget cashSummery() {
-  return Column(
-    children: [const CashTableHeader(), const cashTableRow()],
-  );
+  return Column(children: [const CashTableHeader(), const cashTableRow()]);
 }
 
 Widget cashCreditSummery() {

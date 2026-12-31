@@ -1,3 +1,5 @@
+import 'package:Yadhava/core/data/company_session.dart';
+
 import 'dart:convert';
 
 import 'package:Yadhava/features/auth/data/login_model.dart';
@@ -20,6 +22,7 @@ class RouteMapPage extends StatefulWidget {
 }
 
 class _RouteMapPageState extends State<RouteMapPage> {
+  final CompanySession _scope = CompanySession.require();
   static const String _cacheKeyPrefix = 'ROUTE_MAP_CLIENTS_';
 
   final GetClientListRepo _clientRepo = GetClientListRepo();
@@ -159,8 +162,8 @@ class _RouteMapPageState extends State<RouteMapPage> {
       ..sort((a, b) {
         if (a.sortOrder == 0 && b.sortOrder == 0) {
           return a.clientName.toLowerCase().compareTo(
-                b.clientName.toLowerCase(),
-              );
+            b.clientName.toLowerCase(),
+          );
         }
         if (a.sortOrder == 0) {
           return 1;
@@ -174,7 +177,10 @@ class _RouteMapPageState extends State<RouteMapPage> {
 
   Future<List<RouteMapClientModel>> _getCachedClients(int routeId) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-    final String? rawJson = prefs.getString('$_cacheKeyPrefix$routeId');
+    _scope.check();
+    final String? rawJson = prefs.getString(
+      _scope.key('$_cacheKeyPrefix$routeId'),
+    );
     if (rawJson == null || rawJson.isEmpty) {
       return const <RouteMapClientModel>[];
     }
@@ -199,8 +205,9 @@ class _RouteMapPageState extends State<RouteMapPage> {
     List<RouteMapClientModel> clients,
   ) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
+    _scope.check();
     await prefs.setString(
-      '$_cacheKeyPrefix$routeId',
+      _scope.key('$_cacheKeyPrefix$routeId'),
       json.encode(
         clients
             .map(
@@ -234,8 +241,9 @@ class _RouteMapPageState extends State<RouteMapPage> {
   }
 
   Future<void> _openRouteMap() async {
-    final List<RouteMapClientModel> routeClients =
-        _clients.where((client) => client.hasValidLocation).toList();
+    final List<RouteMapClientModel> routeClients = _clients
+        .where((client) => client.hasValidLocation)
+        .toList();
 
     if (routeClients.isEmpty) {
       _showMessage('No valid client locations found for route map.');
@@ -319,7 +327,8 @@ class _RouteMapPageState extends State<RouteMapPage> {
       profilePicUrl: routeClient.profilePicUrl,
     );
 
-    final String fromDate = DateFormat('yyyy-MM-dd').format(DateTime.now().subtract(const Duration(days: 30)));
+    final String fromDate = DateFormat('yyyy-MM-dd')
+        .format(DateTime.now().subtract(const Duration(days: 30)));
     final String toDate = DateFormat('yyyy-MM-dd').format(DateTime.now());
 
     if (!mounted) return;
@@ -327,10 +336,8 @@ class _RouteMapPageState extends State<RouteMapPage> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => SelectedItemList(
-          client: client,
-          partyId: routeClient.clientId,
-        ),
+        builder: (context) =>
+            SelectedItemList(client: client, partyId: routeClient.clientId),
       ),
     );
   }
@@ -340,17 +347,17 @@ class _RouteMapPageState extends State<RouteMapPage> {
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final List<RouteMapClientModel> filteredClients = _filteredClients;
-    final int mappedClients =
-        _clients.where((client) => client.hasValidLocation).length;
+    final int mappedClients = _clients
+        .where((client) => client.hasValidLocation)
+        .length;
     final String routeLabel = filteredClients.isNotEmpty
         ? filteredClients.first.routeName
         : (_clients.isNotEmpty ? _clients.first.routeName : 'Route');
@@ -399,8 +406,9 @@ class _RouteMapPageState extends State<RouteMapPage> {
                           Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color:
-                                  Colour.pDeepLightBlue.withValues(alpha: 0.16),
+                              color: Colour.pDeepLightBlue.withValues(
+                                alpha: 0.16,
+                              ),
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: const Icon(
@@ -476,8 +484,10 @@ class _RouteMapPageState extends State<RouteMapPage> {
                                 _searchQuery = '';
                               });
                             },
-                            icon:
-                                const Icon(Icons.clear, color: Colors.white70),
+                            icon: const Icon(
+                              Icons.clear,
+                              color: Colors.white70,
+                            ),
                           ),
                     filled: true,
                     fillColor: const Color(0xFF1F1F1F),
@@ -494,9 +504,7 @@ class _RouteMapPageState extends State<RouteMapPage> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(
-                        color: Colour.plightpurple,
-                      ),
+                      borderSide: const BorderSide(color: Colour.plightpurple),
                     ),
                   ),
                   style: const TextStyle(color: Colors.white),
@@ -505,8 +513,9 @@ class _RouteMapPageState extends State<RouteMapPage> {
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed:
-                        _isRefreshing || _isLoading ? null : _refreshClients,
+                    onPressed: _isRefreshing || _isLoading
+                        ? null
+                        : _refreshClients,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white,
                       side: BorderSide(
@@ -565,16 +574,16 @@ class _RouteMapPageState extends State<RouteMapPage> {
               ],
             ),
           ),
-          Expanded(
-            child: _buildBody(theme, filteredClients),
-          ),
+          Expanded(child: _buildBody(theme, filteredClients)),
         ],
       ),
     );
   }
 
   Widget _buildBody(
-      ThemeData theme, List<RouteMapClientModel> filteredClients) {
+    ThemeData theme,
+    List<RouteMapClientModel> filteredClients,
+  ) {
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -756,10 +765,7 @@ class _RouteMapPageState extends State<RouteMapPage> {
     );
   }
 
-  Widget _buildMetricCard({
-    required String label,
-    required String value,
-  }) {
+  Widget _buildMetricCard({required String label, required String value}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       decoration: BoxDecoration(
@@ -781,20 +787,14 @@ class _RouteMapPageState extends State<RouteMapPage> {
           const SizedBox(height: 4),
           Text(
             label,
-            style: const TextStyle(
-              color: Colors.white70,
-              fontSize: 13,
-            ),
+            style: const TextStyle(color: Colors.white70, fontSize: 13),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildInfoChip({
-    required IconData icon,
-    required String label,
-  }) {
+  Widget _buildInfoChip({required IconData icon, required String label}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
@@ -818,10 +818,7 @@ class _RouteMapPageState extends State<RouteMapPage> {
     );
   }
 
-  Widget _buildDetailRow({
-    required IconData icon,
-    required String text,
-  }) {
+  Widget _buildDetailRow({required IconData icon, required String text}) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -853,9 +850,7 @@ class _RouteMapPageState extends State<RouteMapPage> {
     }
 
     return words
-        .map(
-          (word) => word[0].toUpperCase() + word.substring(1).toLowerCase(),
-        )
+        .map((word) => word[0].toUpperCase() + word.substring(1).toLowerCase())
         .join(' ');
   }
 }

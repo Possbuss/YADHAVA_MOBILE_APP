@@ -1,3 +1,5 @@
+import 'package:Yadhava/core/data/company_session.dart';
+
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -5,15 +7,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../sales_quotation_model.dart';
 
 class SalesQuotationLocalDataSource {
-  Future<SharedPreferences> get _prefs async =>
-      SharedPreferences.getInstance();
+  final CompanySession _scope = CompanySession.require();
+  Future<SharedPreferences> get _prefs async => SharedPreferences.getInstance();
 
   String draftKey({
     required int companyId,
     required int customerId,
     required int invoiceId,
   }) {
-    return 'sales_quotation_draft_${companyId}_${customerId}_$invoiceId';
+    _scope.checkCompany(companyId);
+    return _scope.key(
+      'sales_quotation_draft_${companyId}_${customerId}_$invoiceId',
+    );
   }
 
   Future<void> saveDraft(SalesQuotation quotation) async {

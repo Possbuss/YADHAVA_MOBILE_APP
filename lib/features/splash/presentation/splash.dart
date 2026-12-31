@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/util/session.dart';
+import '../../../core/data/auth_storage.dart';
+import '../../../core/data/company_session.dart';
 import '../../auth/data/login_model.dart';
 import '../../auth/domain/login_repo.dart';
-import '../../auth/domain/logout_repo.dart';
 import '../../auth/presentation/pages/login_screen.dart';
 import '../../home/presentation/pages/home_page.dart';
 import 'bloc/splash_bloc.dart';
@@ -38,7 +39,8 @@ class _SplashScreenState extends State<SplashScreen> {
         String token = await session.tokenExpired();
         if (!mounted) return;
         if (token.isEmpty) {
-          await Logoutrepo().logout(context);
+          await AuthStorage().clearSessionData();
+          CompanySession.refreshUi();
           return;
         }
         navigateToScreen(const HomePage());
@@ -46,7 +48,14 @@ class _SplashScreenState extends State<SplashScreen> {
         navigateToScreen(const LoginScreen());
       }
     } catch (e) {
-      navigateToScreen(const LoginScreen());
+      if (CompanySession.active != null) {
+        // This may be an expired token with no connection. Do not delete the
+        // partition or show data under an unvalidated new session.
+        await AuthStorage().clearSessionData();
+        CompanySession.refreshUi();
+      } else if (mounted) {
+        navigateToScreen(const LoginScreen());
+      }
     }
   }
 
@@ -63,9 +72,7 @@ class _SplashScreenState extends State<SplashScreen> {
       body: Container(
         height: double.infinity,
         width: double.infinity,
-        decoration: const BoxDecoration(
-          color: Colors.white,
-        ),
+        decoration: const BoxDecoration(color: Colors.white),
         child: BlocBuilder<SplashBloc, SplashState>(
           builder: (context, state) {
             if (state is SplashLoading) {

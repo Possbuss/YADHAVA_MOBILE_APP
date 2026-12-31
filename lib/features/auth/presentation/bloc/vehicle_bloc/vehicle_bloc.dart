@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_bloc.dart';
 // import 'dart:async';
 //
 // import 'package:bloc/bloc.dart';
@@ -45,7 +46,7 @@ import '../../../domain/vehicle_repository.dart';
 part 'vehicle_event.dart';
 part 'vehicle_state.dart';
 
-class VehicleBloc extends Bloc<VehicleEvent, VehicleState> {
+class VehicleBloc extends CompanyBloc<VehicleEvent, VehicleState> {
   final VehicleRepository vehicleRepository;
 
   VehicleBloc(this.vehicleRepository) : super(VehicleInitial()) {

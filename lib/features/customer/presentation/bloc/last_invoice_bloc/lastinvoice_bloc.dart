@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_bloc.dart';
 import 'dart:async';
 
 import 'package:equatable/equatable.dart';
@@ -9,7 +10,7 @@ import '../../pages/customer_details/model/addItem_model.dart';
 part 'lastinvoice_event.dart';
 part 'lastinvoice_state.dart';
 
-class LastInvoiceBloc extends Bloc<LastInvoiceEvent, LastInvoiceState> {
+class LastInvoiceBloc extends CompanyBloc<LastInvoiceEvent, LastInvoiceState> {
   final LastInvoiceRepository repo;
   int _fetchGeneration = 0;
 

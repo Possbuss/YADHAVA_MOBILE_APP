@@ -1,3 +1,5 @@
+import 'package:Yadhava/core/data/company_session.dart';
+
 import 'dart:math' as math;
 
 import 'package:Yadhava/core/constants/color.dart';
@@ -9,7 +11,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../auth/data/login_model.dart';
 import '../../../../auth/domain/login_repo.dart';
@@ -36,6 +37,7 @@ class SummeryPage extends StatefulWidget {
 }
 
 class _SummeryPageState extends State<SummeryPage> {
+  final CompanySession _scope = CompanySession.require();
   final TextEditingController discountAmount = TextEditingController();
   final TextEditingController paidAmountController = TextEditingController();
   final DateFormat formatter = DateFormat('yyyy-MM-dd');
@@ -92,8 +94,8 @@ class _SummeryPageState extends State<SummeryPage> {
 
   Future<void> _getLoginResponse() async {
     try {
-      final LoginModel? storedResponse =
-          await GetLoginRepo().getUserLoginResponse();
+      final LoginModel? storedResponse = await GetLoginRepo()
+          .getUserLoginResponse();
       if (storedResponse != null) {
         vehicleId = storedResponse.vehicleId;
         companyId = storedResponse.companyId;
@@ -129,8 +131,7 @@ class _SummeryPageState extends State<SummeryPage> {
 
       if (permission == LocationPermission.deniedForever) {
         setState(() {
-          locationStatus =
-              'Location permission permanently denied. Enable it from settings.';
+          locationStatus = 'Location permission permanently denied. Enable it from settings.';
         });
         await openAppSettings();
         return;
@@ -174,7 +175,9 @@ class _SummeryPageState extends State<SummeryPage> {
           ? 0.0
           : (item.lineTotal / totalAmount) * discountedSubtotal;
       item.recalculate(
-          isTaxInvoice: isTaxInvoice, taxableAmount: taxableAmount);
+        isTaxInvoice: isTaxInvoice,
+        taxableAmount: taxableAmount,
+      );
       totalTaxableAmount += item.taxableAmount;
       totalSgstAmount += item.sgstAmount;
       totalCgstAmount += item.cgstAmount;
@@ -186,11 +189,13 @@ class _SummeryPageState extends State<SummeryPage> {
     totalIgstAmount = _round4(totalIgstAmount);
     totalCessAmount = _round4(totalCessAmount);
 
-    final double subtotal = _round4(totalTaxableAmount +
-        totalSgstAmount +
-        totalCgstAmount +
-        totalIgstAmount +
-        totalCessAmount);
+    final double subtotal = _round4(
+      totalTaxableAmount +
+          totalSgstAmount +
+          totalCgstAmount +
+          totalIgstAmount +
+          totalCessAmount,
+    );
     roundOf = _computeRoundOf(subtotal);
     netTotal = _round4(subtotal + roundOf);
     amountToBePaid = _round4(netTotal + previousAmount);
@@ -217,7 +222,7 @@ class _SummeryPageState extends State<SummeryPage> {
     return BlocListener<AddItemBloc, AddItemState>(
       listener: (context, state) async {
         if (state is ItemPostedSuccess) {
-          await InvoiceDraftLocalDataSource().clear();
+          await _scope.run(() => InvoiceDraftLocalDataSource().clear());
           widget.onInvoiceSaved?.call();
           if (!context.mounted) {
             return;
@@ -248,9 +253,8 @@ class _SummeryPageState extends State<SummeryPage> {
           showDialog(
             barrierDismissible: false,
             context: context,
-            builder: (context) => const Center(
-              child: CircularProgressIndicator(),
-            ),
+            builder: (context) =>
+                const Center(child: CircularProgressIndicator()),
           );
         } else if (state is ItemsFetchErrorState) {
           if (_loadingDialogShown) {
@@ -436,8 +440,10 @@ class _SummeryPageState extends State<SummeryPage> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide:
-                    const BorderSide(color: Colour.plightpurple, width: 2),
+                borderSide: const BorderSide(
+                  color: Colour.plightpurple,
+                  width: 2,
+                ),
               ),
             ),
             onChanged: (value) {
@@ -486,10 +492,7 @@ class _SummeryPageState extends State<SummeryPage> {
             },
           ),
           const SizedBox(height: 10),
-          _buildSummaryRow(
-            'Taxable Amount',
-            formatRupees(totalTaxableAmount),
-          ),
+          _buildSummaryRow('Taxable Amount', formatRupees(totalTaxableAmount)),
           if (isTaxInvoice) ...[
             _buildSummaryRow('SGST', formatRupees(totalSgstAmount)),
             _buildSummaryRow('CGST', formatRupees(totalCgstAmount)),
@@ -562,10 +565,7 @@ class _SummeryPageState extends State<SummeryPage> {
           materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
           visualDensity: VisualDensity.compact,
         ),
-        Text(
-          value,
-          style: const TextStyle(fontSize: 14, color: Colour.pWhite),
-        ),
+        Text(value, style: const TextStyle(fontSize: 14, color: Colour.pWhite)),
       ],
     );
   }
@@ -693,22 +693,23 @@ class _SummeryPageState extends State<SummeryPage> {
             ),
             TextButton(
               onPressed: () async {
+                _scope.checkCompany(widget.client.companyId);
                 Navigator.of(dialogContext).pop();
 
-                final double discountAmt =
-                    _round4(double.tryParse(discountAmount.text) ?? 0.0);
+                final double discountAmt = _round4(
+                  double.tryParse(discountAmount.text) ?? 0.0,
+                );
                 final double discountPercentage = _round4(
                   totalAmount == 0 ? 0.0 : (discountAmt / totalAmount) * 100,
                 );
-                final SharedPreferences prefs =
-                    await SharedPreferences.getInstance();
-                final String currentDate =
-                    DateFormat('yyyy-MM-dd').format(DateTime.now());
-                final String transactionYear =
-                    DateFormat('yyyy').format(DateTime.now());
-                final LoginModel? storedResponse =
-                    await GetLoginRepo().getUserLoginResponse();
+                final String currentDate = DateFormat('yyyy-MM-dd')
+                    .format(DateTime.now());
+                final String transactionYear = DateFormat('yyyy')
+                    .format(DateTime.now());
+                final LoginModel? storedResponse = await GetLoginRepo()
+                    .getUserLoginResponse();
 
+                _scope.check();
                 if (storedResponse == null) {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -721,41 +722,42 @@ class _SummeryPageState extends State<SummeryPage> {
                   return;
                 }
 
-                final List<Product> productList =
-                    _taxItems.asMap().entries.map((entry) {
-                  final int index = entry.key;
-                  final _TaxLineItem item = entry.value;
-                  return Product(
-                    orderId: 0,
-                    siNo: index + 1,
-                    productId: item.item.productId,
-                    partNumber: item.item.partNumber,
-                    productName: item.item.productName,
-                    packingDescription: item.item.packingDescription,
-                    packingId: item.item.packingId,
-                    packingName: item.item.packingName,
-                    quantity: item.item.quantity,
-                    foc: item.item.fac,
-                    srtQty: item.item.srt,
-                    totalQty: item.item.quantity,
-                    companyId: storedResponse.companyId,
-                    clientId: widget.client.id ?? 0,
-                    invoiceId: 0,
-                    unitRate: double.tryParse(item.item.sell) ?? 0.0,
-                    totalRate: item.lineTotal,
-                    gstPercentage: item.gstPercentage,
-                    sgstPercentage: item.sgstPercentage,
-                    cgstPercentage: item.cgstPercentage,
-                    igstPercentage: item.igstPercentage,
-                    cessPercentage: 0.0,
-                    taxableAmount: item.taxableAmount,
-                    sgstAmount: item.sgstAmount,
-                    cgstAmount: item.cgstAmount,
-                    igstAmount: item.igstAmount,
-                    cessAmount: 0.0,
-                    netAmount: item.netAmount,
-                  );
-                }).toList();
+                final List<Product> productList = _taxItems.asMap().entries.map(
+                  (entry) {
+                    final int index = entry.key;
+                    final _TaxLineItem item = entry.value;
+                    return Product(
+                      orderId: 0,
+                      siNo: index + 1,
+                      productId: item.item.productId,
+                      partNumber: item.item.partNumber,
+                      productName: item.item.productName,
+                      packingDescription: item.item.packingDescription,
+                      packingId: item.item.packingId,
+                      packingName: item.item.packingName,
+                      quantity: item.item.quantity,
+                      foc: item.item.fac,
+                      srtQty: item.item.srt,
+                      totalQty: item.item.quantity,
+                      companyId: storedResponse.companyId,
+                      clientId: widget.client.id ?? 0,
+                      invoiceId: 0,
+                      unitRate: double.tryParse(item.item.sell) ?? 0.0,
+                      totalRate: item.lineTotal,
+                      gstPercentage: item.gstPercentage,
+                      sgstPercentage: item.sgstPercentage,
+                      cgstPercentage: item.cgstPercentage,
+                      igstPercentage: item.igstPercentage,
+                      cessPercentage: 0.0,
+                      taxableAmount: item.taxableAmount,
+                      sgstAmount: item.sgstAmount,
+                      cgstAmount: item.cgstAmount,
+                      igstAmount: item.igstAmount,
+                      cessAmount: 0.0,
+                      netAmount: item.netAmount,
+                    );
+                  },
+                ).toList();
 
                 final OrderModel order = OrderModel(
                   id: 0,
@@ -772,7 +774,7 @@ class _SummeryPageState extends State<SummeryPage> {
                   receiptNo: '',
                   routeId: storedResponse.routeId,
                   vehicleId: storedResponse.vehicleId,
-                  vehicleNo: prefs.getString('selected_vehicle') ?? '',
+                  vehicleNo: storedResponse.vehicleName,
                   invoiceType: invoiceType,
                   total: _round4(totalAmount),
                   discountPercentage: discountPercentage,
@@ -873,9 +875,11 @@ class _TaxLineItem {
     cgstPercentage = localHalf;
     igstPercentage = 0.0;
     sgstAmount = OrderModel.roundToFourDecimals(
-        this.taxableAmount * sgstPercentage / 100);
+      this.taxableAmount * sgstPercentage / 100,
+    );
     cgstAmount = OrderModel.roundToFourDecimals(
-        this.taxableAmount * cgstPercentage / 100);
+      this.taxableAmount * cgstPercentage / 100,
+    );
     igstAmount = 0.0;
     netAmount = OrderModel.roundToFourDecimals(
       this.taxableAmount + sgstAmount + cgstAmount,

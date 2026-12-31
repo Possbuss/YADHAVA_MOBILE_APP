@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_session.dart';
 import 'dart:io';
 
 import 'package:Yadhava/features/auth/data/login_model.dart';
@@ -281,9 +282,11 @@ class SalesOrderPrintHelper {
       ),
     );
 
+    final scope = CompanySession.require();
     final outputDir = await getTemporaryDirectory();
+    scope.check();
     final safeName = documentNumber.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
-    final file = File('${outputDir.path}/sales_order_$safeName.pdf');
+    final file = File('${outputDir.path}/${scope.suffix}_sales_order_$safeName.pdf');
     await file.writeAsBytes(await pdf.save());
     return file;
   }

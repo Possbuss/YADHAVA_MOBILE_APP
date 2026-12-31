@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_session.dart';
 // // import 'package:flutter/material.dart';
 // // import 'package:flutter_bloc/flutter_bloc.dart';
 // // import 'package:intl/intl.dart';
@@ -520,15 +521,15 @@ class _CustomerCardListState extends State<CustomerCardList> {
 
   Future<void> _refreshList() async {
     // A user-initiated refresh gets the server's latest outstanding balance.
-    context
-        .read<ClientListBloc>()
-        .add(const ClientListGetEvent(forceRefresh: true));
+    context.read<ClientListBloc>().add(
+      const ClientListGetEvent(forceRefresh: true),
+    );
     await _loadSavedProfileImages();
   }
 
   Future<void> _loadSavedProfileImages() async {
-    final Map<int, String> savedPaths =
-        await _localDbHelper.getClientLocalProfileImagePaths();
+    final Map<int, String> savedPaths = await _localDbHelper
+        .getClientLocalProfileImagePaths();
     final Map<int, String> existingPaths = <int, String>{};
 
     for (final entry in savedPaths.entries) {
@@ -610,8 +611,10 @@ class _CustomerCardListState extends State<CustomerCardList> {
       builder: (dialogContext) {
         return Dialog(
           backgroundColor: Colors.transparent,
-          insetPadding:
-              const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 24,
+          ),
           child: Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -661,10 +664,7 @@ class _CustomerCardListState extends State<CustomerCardList> {
                   Text(
                     client.contactPersonName!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 14,
-                    ),
+                    style: const TextStyle(color: Colors.white70, fontSize: 14),
                   ),
                 ],
                 const SizedBox(height: 20),
@@ -703,8 +703,10 @@ class _CustomerCardListState extends State<CustomerCardList> {
       return;
     }
 
-    final String savedLocalPath =
-        await _saveProfileImageLocally(clientId: clientId, file: file);
+    final String savedLocalPath = await _saveProfileImageLocally(
+      clientId: clientId,
+      file: file,
+    );
 
     await _localDbHelper.saveClientProfileImage(
       clientId: clientId,
@@ -760,9 +762,8 @@ class _CustomerCardListState extends State<CustomerCardList> {
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   String _profileImageFor(ClientModel client) {
@@ -806,9 +807,11 @@ class _CustomerCardListState extends State<CustomerCardList> {
     required int clientId,
     required XFile file,
   }) async {
+    final scope = CompanySession.require();
     final Directory appDirectory = await getApplicationDocumentsDirectory();
+    scope.check();
     final Directory profileDirectory = Directory(
-      path.join(appDirectory.path, 'client_profile_images'),
+      path.join(appDirectory.path, scope.key('client_profile_images')),
     );
     if (!await profileDirectory.exists()) {
       await profileDirectory.create(recursive: true);
@@ -895,7 +898,8 @@ class _CustomerCardListState extends State<CustomerCardList> {
     }
 
     final Uri baseUri = Uri.parse(ApiConstants.baseUrl);
-    final String origin = '${baseUri.scheme}://${baseUri.host}'
+    final String origin =
+        '${baseUri.scheme}://${baseUri.host}'
         '${baseUri.hasPort ? ':${baseUri.port}' : ''}';
 
     if (trimmed.startsWith('/')) {
@@ -947,11 +951,13 @@ class _CustomerCardListState extends State<CustomerCardList> {
                       client.longitude != null &&
                       client.latitude != 0.0 &&
                       client.longitude != 0.0) {
-                    context.read<ClientListBloc>().add(FetchClientLocationEvent(
-                          clientId: client.id.toString(),
-                          latitude: client.latitude!.toDouble(),
-                          longitude: client.longitude!.toDouble(),
-                        ));
+                    context.read<ClientListBloc>().add(
+                      FetchClientLocationEvent(
+                        clientId: client.id.toString(),
+                        latitude: client.latitude!.toDouble(),
+                        longitude: client.longitude!.toDouble(),
+                      ),
+                    );
                   }
 
                   return GestureDetector(
@@ -995,26 +1001,28 @@ class _CustomerCardListState extends State<CustomerCardList> {
                       avatarUrl: client.contactPersonName ?? '',
                       profileImageUrl: _profileImageFor(client),
                       profileImageIsLocal: _isLocalProfileImage(client),
-                      isUploadingImage: client.id != null &&
+                      isUploadingImage:
+                          client.id != null &&
                           _uploadingClientIds.contains(client.id),
                       salesManName: client.salesmanName == null
                           ? '${client.clientSortOrder}'
                           : '${client.contactPersonName} [${client.clientSortOrder}]',
                       onTap1: () async {
                         final navigator = Navigator.of(context);
-                        LoginModel? storedResponse =
-                            await GetLoginRepo().getUserLoginResponse();
+                        LoginModel? storedResponse = await GetLoginRepo()
+                            .getUserLoginResponse();
                         if (!mounted || storedResponse == null) return;
 
                         navigator.push(
                           MaterialPageRoute(
-                              builder: (context) => CustomerStatement(
-                                    acId: client.id ?? "",
-                                    enddate: _getEndDate(),
-                                    fromdate: _getFromDate(15),
-                                    companyId: storedResponse.companyId,
-                                    clientName: client.contactPersonName ?? "",
-                                  )),
+                            builder: (context) => CustomerStatement(
+                              acId: client.id ?? "",
+                              enddate: _getEndDate(),
+                              fromdate: _getFromDate(15),
+                              companyId: storedResponse.companyId,
+                              clientName: client.contactPersonName ?? "",
+                            ),
+                          ),
                         );
                       },
                       onTap2: () async {
@@ -1051,14 +1059,16 @@ class _CustomerCardListState extends State<CustomerCardList> {
                             if (!mounted) return;
                             messenger.showSnackBar(
                               const SnackBar(
-                                  content: Text("Unable to open Google Maps")),
+                                content: Text("Unable to open Google Maps"),
+                              ),
                             );
                           }
                         } else {
                           if (!mounted) return;
                           messenger.showSnackBar(
                             const SnackBar(
-                                content: Text("Invalid coordinates")),
+                              content: Text("Invalid coordinates"),
+                            ),
                           );
                         }
                       },
@@ -1068,8 +1078,10 @@ class _CustomerCardListState extends State<CustomerCardList> {
               );
             } else if (state is ClientListError) {
               return const Center(
-                child: Text("Something Went Wrong",
-                    style: TextStyle(color: Colour.pWhite)),
+                child: Text(
+                  "Something Went Wrong",
+                  style: TextStyle(color: Colour.pWhite),
+                ),
               );
             } else {
               return const SizedBox.shrink();
@@ -1093,9 +1105,5 @@ String _getFromDate(int daysAgo) {
 }
 
 Widget indicator() {
-  return const Center(
-    child: CircularProgressIndicator(
-      color: Colors.white,
-    ),
-  );
+  return const Center(child: CircularProgressIndicator(color: Colors.white));
 }

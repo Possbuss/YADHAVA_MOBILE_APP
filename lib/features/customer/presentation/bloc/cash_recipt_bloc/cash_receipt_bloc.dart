@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_bloc.dart';
 import 'dart:async';
 
 import 'package:Yadhava/core/util/local_db_helper.dart';
@@ -10,7 +11,7 @@ import '../../../model/cash_receipt_model.dart';
 part 'cash_receipt_event.dart';
 part 'cash_receipt_state.dart';
 
-class CashReceiptBloc extends Bloc<CashReceiptEvent, CashReceiptState> {
+class CashReceiptBloc extends CompanyBloc<CashReceiptEvent, CashReceiptState> {
   final CashReceiptRepo cashReceiptRepo;
   final bool forceRefresh;
   CashReceiptBloc(this.cashReceiptRepo, {this.forceRefresh = false})

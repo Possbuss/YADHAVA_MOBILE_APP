@@ -1,3 +1,6 @@
+import '../data/company_session.dart';
+import '../data/legacy_company_migration.dart';
+
 import 'package:Yadhava/features/customer/data/client_model.dart';
 import 'package:Yadhava/features/customer/model/cash_receipt_model.dart';
 import 'package:Yadhava/features/customer/presentation/pages/customer_details/model/product_master.dart';
@@ -18,25 +21,58 @@ import '../../features/home/data/credit_summery.dart';
 import '../../features/home/data/sales_summery.dart';
 import '../../features/home/data/stockStsModel.dart';
 import '../../features/route/model/route_detailsModel.dart';
+
 import 'package:uuid/uuid.dart';
 
 class LocalDbHelper {
   final _uuid = const Uuid();
-  static final LocalDbHelper _instance = LocalDbHelper._internal();
-  factory LocalDbHelper() => _instance;
-  LocalDbHelper._internal();
+  LocalDbHelper() : _scope = CompanySession.require();
+  final CompanySession _scope;
 
-  static Database? _db;
+  static final Map<String, Future<Database>> _databases = {};
 
   Future<Database> get database async {
-    if (_db != null) return _db!;
-    _db = await _initDb();
-    return _db!;
+    _scope.check();
+    final key = _scope.databaseName;
+    final pending = _databases.putIfAbsent(key, () => _openScoped());
+    try {
+      final db = await pending;
+      _scope.check();
+      return db;
+    } catch (_) {
+      if (identical(_databases[key], pending)) _databases.remove(key);
+      rethrow;
+    }
+  }
+
+  // Only the current user's upgrade marker (never legacy record contents).
+  Future<bool> hasLegacyRecoveryNotice() async {
+    final db = await database;
+    final rows = await db.query(
+      LegacyCompanyMigration.table,
+      where: 'name = ?',
+      whereArgs: [LegacyCompanyMigration.marker],
+    );
+    final prefs = await SharedPreferences.getInstance();
+    _scope.check();
+    if (rows.isEmpty ||
+        (rows.single['archived'] == 0 && rows.single['imported'] == 0))
+      return false;
+    final key = _scope.key('legacy_recovery_notice_seen');
+    if (prefs.getBool(key) == true) return false;
+    await prefs.setBool(key, true);
+    return true;
+  }
+
+  Future<Database> _openScoped() async {
+    final db = await _initDb();
+    await LegacyCompanyMigration.migrate(db, _scope);
+    return db;
   }
 
   Future<Database> _initDb() async {
     final dbPath = await getDatabasesPath();
-    final path = join(dbPath, 'clients.db');
+    final path = join(dbPath, _scope.databaseName);
 
     return await openDatabase(
       path,
@@ -419,9 +455,7 @@ class LocalDbHelper {
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
-          await db.execute(
-            'ALTER TABLE clients ADD COLUMN profilePicUrl TEXT',
-          );
+          await db.execute('ALTER TABLE clients ADD COLUMN profilePicUrl TEXT');
         }
         if (oldVersion < 3) {
           await db.execute(
@@ -543,77 +577,88 @@ class LocalDbHelper {
 
   Future<bool> clearPendingOrdersData() async {
     final db = await database;
-    await db.delete('order_details');
-    await db.delete('orders');
+    await db.delete('orders', where: "status = 'synced'");
     return true;
   }
 
   Future<int> insertOrder(OrderModel order) async {
     final db = await database;
 
-    final String orderUuid = _uuid.v4();
-    // Insert into orders table
-    int orderId = await db.insert('orders', {
-      'uuid': orderUuid,
-      'company_id': order.companyId,
-      'invoice_id': order.invoiceId,
-      'client_id': order.clientId,
-      'client_name': order.clientName,
-      'driver_id': order.driverId,
-      'driver_name': order.driverName,
-      'pay_type': order.payType,
-      'invoice_no': order.invoiceNo,
-      'invoice_date': order.invoiceDate,
-      'route_id': order.routeId,
-      'vehicle_id': order.vehicleId,
-      'vehicle_no': order.vehicleNo,
-      'invoice_type': order.invoiceType,
-      'total': order.total,
-      'discount_percentage': order.discountPercentage,
-      'discount_amount': order.discountAmount,
-      'total_taxable_amount': order.totalTaxableAmount,
-      'total_sgst_amount': order.totalSgstAmount,
-      'total_cgst_amount': order.totalCgstAmount,
-      'total_igst_amount': order.totalIgstAmount,
-      'total_cess_amount': order.totalCessAmount,
-      'round_of': order.roundOf,
-      'net_total': order.netTotal,
-      'transaction_year': order.transactionYear,
-      'latitude': order.latitude,
-      'longitude': order.longitude,
-      'paid_amount': order.paidAmount,
-    });
-
-    // Insert products
-    for (var product in order.mobileAppSalesInvoiceDetails) {
-      await db.insert('order_details', {
-        'order_id': orderId,
-        'si_no': product.siNo,
-        'product_id': product.productId,
-        'part_number': product.partNumber,
-        'product_name': product.productName,
-        'packing_description': product.packingDescription,
-        'packing_id': product.packingId,
-        'packing_name': product.packingName,
-        'quantity': product.quantity,
-        'foc': product.foc,
-        'srt_qty': product.srtQty,
-        'total_qty': product.totalQty,
-        'unit_rate': product.unitRate,
-        'total_rate': product.totalRate,
-        'gst_percentage': product.gstPercentage,
-        'sgst_percentage': product.sgstPercentage,
-        'cgst_percentage': product.cgstPercentage,
-        'igst_percentage': product.igstPercentage,
-        'taxable_amount': product.taxableAmount,
-        'sgst_amount': product.sgstAmount,
-        'cgst_amount': product.cgstAmount,
-        'igst_amount': product.igstAmount,
-        'net_amount': product.netAmount,
-      });
+    _scope.checkCompany(order.companyId);
+    if (order.driverId != _scope.employeeId ||
+        order.routeId != _scope.routeId ||
+        order.vehicleId != _scope.vehicleId)
+      throw StateError(
+        'Order route, vehicle or employee does not match login.',
+      );
+    for (final detail in order.mobileAppSalesInvoiceDetails) {
+      _scope.checkCompany(detail.companyId);
     }
+    return db.transaction((txn) async {
+      final String orderUuid = order.uuid.isEmpty ? _uuid.v4() : order.uuid;
+      // Insert into orders table
+      int orderId = await txn.insert('orders', {
+        'uuid': orderUuid,
+        'company_id': order.companyId,
+        'invoice_id': order.invoiceId,
+        'client_id': order.clientId,
+        'client_name': order.clientName,
+        'driver_id': order.driverId,
+        'driver_name': order.driverName,
+        'pay_type': order.payType,
+        'invoice_no': order.invoiceNo,
+        'invoice_date': order.invoiceDate,
+        'route_id': order.routeId,
+        'vehicle_id': order.vehicleId,
+        'vehicle_no': order.vehicleNo,
+        'invoice_type': order.invoiceType,
+        'total': order.total,
+        'discount_percentage': order.discountPercentage,
+        'discount_amount': order.discountAmount,
+        'total_taxable_amount': order.totalTaxableAmount,
+        'total_sgst_amount': order.totalSgstAmount,
+        'total_cgst_amount': order.totalCgstAmount,
+        'total_igst_amount': order.totalIgstAmount,
+        'total_cess_amount': order.totalCessAmount,
+        'round_of': order.roundOf,
+        'net_total': order.netTotal,
+        'transaction_year': order.transactionYear,
+        'latitude': order.latitude,
+        'longitude': order.longitude,
+        'paid_amount': order.paidAmount,
+      });
 
-    return orderId;
+      // Insert products
+      for (var product in order.mobileAppSalesInvoiceDetails) {
+        await txn.insert('order_details', {
+          'order_id': orderId,
+          'si_no': product.siNo,
+          'product_id': product.productId,
+          'part_number': product.partNumber,
+          'product_name': product.productName,
+          'packing_description': product.packingDescription,
+          'packing_id': product.packingId,
+          'packing_name': product.packingName,
+          'quantity': product.quantity,
+          'foc': product.foc,
+          'srt_qty': product.srtQty,
+          'total_qty': product.totalQty,
+          'unit_rate': product.unitRate,
+          'total_rate': product.totalRate,
+          'gst_percentage': product.gstPercentage,
+          'sgst_percentage': product.sgstPercentage,
+          'cgst_percentage': product.cgstPercentage,
+          'igst_percentage': product.igstPercentage,
+          'taxable_amount': product.taxableAmount,
+          'sgst_amount': product.sgstAmount,
+          'cgst_amount': product.cgstAmount,
+          'igst_amount': product.igstAmount,
+          'net_amount': product.netAmount,
+        });
+      }
+
+      return orderId;
+    });
   }
 
   Future<void> markOrderAsSynced(int id) async {
@@ -621,26 +666,26 @@ class LocalDbHelper {
     await db.update(
       'orders',
       {'status': 'synced'},
-      where: 'id = ?',
-      whereArgs: [id],
+      where: 'id = ? AND company_id = ?',
+      whereArgs: [id, _scope.companyId],
     );
   }
 
-  Future<void> markOrderAsSyncedUuid(int uuid) async {
+  Future<void> markOrderAsSyncedUuid(String uuid) async {
     final db = await database;
     await db.update(
       'orders',
       {'status': 'synced'},
-      where: 'uuid = ?',
-      whereArgs: [uuid],
+      where: 'uuid = ? AND company_id = ?',
+      whereArgs: [uuid, _scope.companyId],
     );
   }
 
   Future<List<OrderModel>> getPendingOrders([int orderId = 0]) async {
     final db = await database;
 
-    String whereString = 'status = ?';
-    List<dynamic> whereArgs = ['pending'];
+    String whereString = 'status = ? AND company_id = ?';
+    List<dynamic> whereArgs = ['pending', _scope.companyId];
 
     if (orderId > 0) {
       whereString += ' AND id = ?';
@@ -668,41 +713,43 @@ class LocalDbHelper {
 
       // Step 3: Convert each detail row to Product
       final products = detailRows
-          .map((item) => Product(
-                orderId: item['order_id'],
-                siNo: item['si_no'],
-                productId: item['product_id'],
-                partNumber: item['part_number'],
-                productName: item['product_name'],
-                packingDescription: item['packing_description'],
-                packingId: item['packing_id'],
-                packingName: item['packing_name'],
-                quantity: item['quantity'],
-                foc: item['foc'],
-                srtQty: item['srt_qty'],
-                totalQty: item['total_qty'],
-                companyId: orderRow['company_id'],
-                clientId: orderRow['client_id'],
-                invoiceId: orderRow['invoice_id'],
-                unitRate: (item['unit_rate'] as num).toDouble(),
-                totalRate: (item['total_rate'] as num).toDouble(),
-                gstPercentage:
-                    (item['gst_percentage'] as num?)?.toDouble() ?? 0.0,
-                sgstPercentage:
-                    (item['sgst_percentage'] as num?)?.toDouble() ?? 0.0,
-                cgstPercentage:
-                    (item['cgst_percentage'] as num?)?.toDouble() ?? 0.0,
-                igstPercentage:
-                    (item['igst_percentage'] as num?)?.toDouble() ?? 0.0,
-                cessPercentage: 0.0,
-                taxableAmount:
-                    (item['taxable_amount'] as num?)?.toDouble() ?? 0.0,
-                sgstAmount: (item['sgst_amount'] as num?)?.toDouble() ?? 0.0,
-                cgstAmount: (item['cgst_amount'] as num?)?.toDouble() ?? 0.0,
-                igstAmount: (item['igst_amount'] as num?)?.toDouble() ?? 0.0,
-                cessAmount: 0.0,
-                netAmount: (item['net_amount'] as num?)?.toDouble() ?? 0.0,
-              ))
+          .map(
+            (item) => Product(
+              orderId: item['order_id'],
+              siNo: item['si_no'],
+              productId: item['product_id'],
+              partNumber: item['part_number'],
+              productName: item['product_name'],
+              packingDescription: item['packing_description'],
+              packingId: item['packing_id'],
+              packingName: item['packing_name'],
+              quantity: item['quantity'],
+              foc: item['foc'],
+              srtQty: item['srt_qty'],
+              totalQty: item['total_qty'],
+              companyId: orderRow['company_id'],
+              clientId: orderRow['client_id'],
+              invoiceId: orderRow['invoice_id'],
+              unitRate: (item['unit_rate'] as num).toDouble(),
+              totalRate: (item['total_rate'] as num).toDouble(),
+              gstPercentage:
+                  (item['gst_percentage'] as num?)?.toDouble() ?? 0.0,
+              sgstPercentage:
+                  (item['sgst_percentage'] as num?)?.toDouble() ?? 0.0,
+              cgstPercentage:
+                  (item['cgst_percentage'] as num?)?.toDouble() ?? 0.0,
+              igstPercentage:
+                  (item['igst_percentage'] as num?)?.toDouble() ?? 0.0,
+              cessPercentage: 0.0,
+              taxableAmount:
+                  (item['taxable_amount'] as num?)?.toDouble() ?? 0.0,
+              sgstAmount: (item['sgst_amount'] as num?)?.toDouble() ?? 0.0,
+              cgstAmount: (item['cgst_amount'] as num?)?.toDouble() ?? 0.0,
+              igstAmount: (item['igst_amount'] as num?)?.toDouble() ?? 0.0,
+              cessAmount: 0.0,
+              netAmount: (item['net_amount'] as num?)?.toDouble() ?? 0.0,
+            ),
+          )
           .toList();
 
       // Step 4: Create OrderModel with its products
@@ -757,28 +804,37 @@ class LocalDbHelper {
   Future<void> refreshProductList(List<ProductMaster> products) async {
     final db = await database;
 
-    // Clear existing product data
-    await db.delete('product_list');
+    for (final product in products) {
+      _scope.checkCompany(product.companyId);
+    }
 
     // Insert new data
     await db.transaction((txn) async {
       final batch = txn.batch();
+      batch.delete('product_list');
       for (var product in products) {
-        batch.insert('product_list', product.toJson(),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+        batch.insert(
+          'product_list',
+          product.toJson(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
       }
       await batch.commit(noResult: true);
     });
 
     // Save refresh time
     final prefs = await SharedPreferences.getInstance();
+    _scope.check();
     await prefs.setString(
-        'lastProductRefresh', DateTime.now().toIso8601String());
+      _scope.key('lastProductRefresh'),
+      DateTime.now().toIso8601String(),
+    );
   }
 
   Future<bool> shouldRefreshProductList() async {
     final prefs = await SharedPreferences.getInstance();
-    final lastRefresh = prefs.getString('lastProductRefresh');
+    _scope.check();
+    final lastRefresh = prefs.getString(_scope.key('lastProductRefresh'));
 
     if (lastRefresh == null) return true;
 
@@ -790,9 +846,13 @@ class LocalDbHelper {
   }
 
   Future<List<ProductMaster>> getProductMaster(int companyId) async {
+    _scope.checkCompany(companyId);
     final db = await database;
-    final List<Map<String, dynamic>> maps = await db
-        .query('product_list', where: 'companyId = ?', whereArgs: [companyId]);
+    final List<Map<String, dynamic>> maps = await db.query(
+      'product_list',
+      where: 'companyId = ?',
+      whereArgs: [companyId],
+    );
     return List.generate(maps.length, (i) {
       return ProductMaster.fromJson(maps[i]);
     });
@@ -802,10 +862,13 @@ class LocalDbHelper {
   // Last Invoice Data
   // -------------------------------
   Future<bool> clearLastInvoiceData(int partyId, int companyId) async {
+    _scope.checkCompany(companyId);
     final db = await database;
-    await db.delete('last_invoice_details',
-        where: 'clientId = ? AND companyId = ?',
-        whereArgs: [partyId, companyId]);
+    await db.delete(
+      'last_invoice_details',
+      where: 'clientId = ? AND companyId = ?',
+      whereArgs: [partyId, companyId],
+    );
     return true;
   }
 
@@ -816,6 +879,7 @@ class LocalDbHelper {
   }
 
   Future<bool> isEmptyLastInvoiceData(int partyId, int companyId) async {
+    _scope.checkCompany(companyId);
     final db = await database;
     if (partyId == 0) {
       final result = await db.rawQuery(
@@ -835,7 +899,11 @@ class LocalDbHelper {
   }
 
   Future<void> insertLastInvoiceData(
-      List<MobileAppSalesInvoiceDetail> lastInvoiceDetail) async {
+    List<MobileAppSalesInvoiceDetail> lastInvoiceDetail,
+  ) async {
+    for (final detail in lastInvoiceDetail) {
+      _scope.checkCompany(detail.companyId);
+    }
     final db = await database;
     final uniqueDetails = _uniqueLastInvoiceDetails(lastInvoiceDetail);
     await db.transaction((txn) async {
@@ -852,10 +920,12 @@ class LocalDbHelper {
   }
 
   List<MobileAppSalesInvoiceDetail> _uniqueLastInvoiceDetails(
-      List<MobileAppSalesInvoiceDetail> details) {
+    List<MobileAppSalesInvoiceDetail> details,
+  ) {
     final uniqueItems = <String, MobileAppSalesInvoiceDetail>{};
     for (final detail in details) {
-      final key = '${detail.companyId}:${detail.clientId}:'
+      final key =
+          '${detail.companyId}:${detail.clientId}:'
           '${detail.productId}:${detail.packingId}';
       uniqueItems[key] = detail;
     }
@@ -863,9 +933,14 @@ class LocalDbHelper {
   }
 
   Future<void> replaceLastInvoiceData(
-      List<MobileAppSalesInvoiceDetail> lastInvoiceDetail,
-      int partyId,
-      int companyId) async {
+    List<MobileAppSalesInvoiceDetail> lastInvoiceDetail,
+    int partyId,
+    int companyId,
+  ) async {
+    for (final detail in lastInvoiceDetail) {
+      _scope.checkCompany(detail.companyId);
+    }
+    _scope.checkCompany(companyId);
     final db = await database;
     final uniqueDetails = _uniqueLastInvoiceDetails(lastInvoiceDetail);
 
@@ -897,9 +972,11 @@ class LocalDbHelper {
   }
 
   Future<void> updateLastInvoiceData(
-      List<MobileAppSalesInvoiceDetail>? lastInvoiceDetail,
-      int partyId,
-      int companyId) async {
+    List<MobileAppSalesInvoiceDetail>? lastInvoiceDetail,
+    int partyId,
+    int companyId,
+  ) async {
+    _scope.checkCompany(companyId);
     // A null payload means the API did not provide a replacement. Preserve the
     // existing last-invoice cache instead of making the customer's suggestions
     // disappear.
@@ -911,20 +988,25 @@ class LocalDbHelper {
   }
 
   Future<List<MobileAppSalesInvoiceDetail>> getLastInvoiceData(
-      int partyId, int companyId) async {
+    int partyId,
+    int companyId,
+  ) async {
+    _scope.checkCompany(companyId);
     final db = await database;
     final List<Map<String, dynamic>> maps = await db.query(
-        'last_invoice_details',
-        where: 'clientId = ? AND companyId = ?',
-        whereArgs: [partyId, companyId],
-        orderBy: 'rowid DESC');
+      'last_invoice_details',
+      where: 'clientId = ? AND companyId = ?',
+      whereArgs: [partyId, companyId],
+      orderBy: 'rowid DESC',
+    );
 
     // Defensive read-time deduplication also protects installations where an
     // older database has not completed its migration yet.
     final uniqueItems = <String, MobileAppSalesInvoiceDetail>{};
     for (final map in maps) {
       final detail = MobileAppSalesInvoiceDetail.fromJson(map);
-      final key = '${detail.companyId}:${detail.clientId}:'
+      final key =
+          '${detail.companyId}:${detail.clientId}:'
           '${detail.productId}:${detail.packingId}';
       uniqueItems.putIfAbsent(key, () => detail);
     }
@@ -935,10 +1017,13 @@ class LocalDbHelper {
   // Route History
   // -------------------------------
   Future<bool> clearRouteHistoryAll(int routeId, int companyId) async {
+    _scope.checkCompany(companyId);
     final db = await database;
-    await db.delete('route_history',
-        where: 'routeId = ? AND companyId = ?',
-        whereArgs: [routeId, companyId]);
+    await db.delete(
+      'route_history',
+      where: 'routeId = ? AND companyId = ?',
+      whereArgs: [routeId, companyId],
+    );
     return true;
   }
 
@@ -949,7 +1034,11 @@ class LocalDbHelper {
   }
 
   Future<bool> clearRouteHistoryOn(
-      String routeDate, int routeId, int companyId) async {
+    String routeDate,
+    int routeId,
+    int companyId,
+  ) async {
+    _scope.checkCompany(companyId);
     final db = await database;
     await db.delete(
       'route_history',
@@ -960,6 +1049,7 @@ class LocalDbHelper {
   }
 
   Future<bool> isEmptyRouteHistory(int? routeId, int? companyId) async {
+    _scope.checkCompany(companyId);
     final db = await database;
     final result = await db.rawQuery(
       'SELECT COUNT(*) as count FROM route_history WHERE  routeId = ? and companyId = ?',
@@ -970,6 +1060,9 @@ class LocalDbHelper {
   }
 
   Future<void> insertRouteHistory(List<RouteHistory> routes) async {
+    for (final route in routes) {
+      _scope.checkCompany(route.companyId);
+    }
     final db = await database;
     await db.transaction((txn) async {
       final batch = txn.batch();
@@ -985,16 +1078,23 @@ class LocalDbHelper {
   }
 
   Future<void> updateRouteHistory(
-      List<RouteHistory>? routes, int routeId, int companyId) async {
+    List<RouteHistory>? routes,
+    int routeId,
+    int companyId,
+  ) async {
+    _scope.checkCompany(companyId);
     await clearRouteHistoryAll(routeId, companyId);
     await insertRouteHistory(routes!);
   }
 
   Future<List<RouteHistory>> getRouteHistory(int routeId, int companyId) async {
+    _scope.checkCompany(companyId);
     final db = await database;
-    final List<Map<String, dynamic>> maps = await db.query('route_history',
-        where: 'routeId = ? AND companyId = ?',
-        whereArgs: [routeId, companyId]);
+    final List<Map<String, dynamic>> maps = await db.query(
+      'route_history',
+      where: 'routeId = ? AND companyId = ?',
+      whereArgs: [routeId, companyId],
+    );
     return List.generate(maps.length, (i) {
       return RouteHistory.fromJson(maps[i]);
     });
@@ -1004,15 +1104,22 @@ class LocalDbHelper {
   // Route History Details
   // -------------------------------
   Future<bool> clearRouteHistoryDetailsAll(int routeId, int companyId) async {
+    _scope.checkCompany(companyId);
     final db = await database;
-    await db.delete('route_history_details',
-        where: 'routeId = ? AND companyId = ?',
-        whereArgs: [routeId, companyId]);
+    await db.delete(
+      'route_history_details',
+      where: 'routeId = ? AND companyId = ?',
+      whereArgs: [routeId, companyId],
+    );
     return true;
   }
 
   Future<bool> clearRouteHistoryDetailsOn(
-      String routeDate, int routeId, int companyId) async {
+    String routeDate,
+    int routeId,
+    int companyId,
+  ) async {
+    _scope.checkCompany(companyId);
     final db = await database;
     await db.delete(
       'route_history_details',
@@ -1023,7 +1130,12 @@ class LocalDbHelper {
   }
 
   Future<bool> isEmptyRouteHistoryDetails(
-      int salesManId, int routeId, int companyId, String routeDate) async {
+    int salesManId,
+    int routeId,
+    int companyId,
+    String routeDate,
+  ) async {
+    _scope.checkCompany(companyId);
     final db = await database;
     final result = await db.rawQuery(
       'SELECT COUNT(*) as count FROM route_history_details WHERE salesManId = ? and routeId = ? and companyId = ? and routeDate = ?',
@@ -1034,7 +1146,11 @@ class LocalDbHelper {
   }
 
   Future<void> insertRouteHistoryDetails(
-      List<RouteDetailsModel> routeDetails) async {
+    List<RouteDetailsModel> routeDetails,
+  ) async {
+    for (final route in routeDetails) {
+      _scope.checkCompany(route.companyId);
+    }
     final db = await database;
     await db.transaction((txn) async {
       final batch = txn.batch();
@@ -1049,19 +1165,30 @@ class LocalDbHelper {
     });
   }
 
-  Future<void> updateRouteHistoryDetails(List<RouteDetailsModel>? routes,
-      String routeDate, int routeId, int companyId) async {
+  Future<void> updateRouteHistoryDetails(
+    List<RouteDetailsModel>? routes,
+    String routeDate,
+    int routeId,
+    int companyId,
+  ) async {
+    _scope.checkCompany(companyId);
     await clearRouteHistoryDetailsOn(routeDate, routeId, companyId);
     await insertRouteHistoryDetails(routes!);
   }
 
   Future<List<RouteDetailsModel>> getRouteHistoryDetails(
-      String routeDate, int routeId, int salesManId, int companyId) async {
+    String routeDate,
+    int routeId,
+    int salesManId,
+    int companyId,
+  ) async {
+    _scope.checkCompany(companyId);
     final db = await database;
     final List<Map<String, dynamic>> maps = await db.query(
-        'route_history_details',
-        where: 'routeDate = ? AND routeId = ? AND companyId = ?',
-        whereArgs: [routeDate, routeId, companyId]);
+      'route_history_details',
+      where: 'routeDate = ? AND routeId = ? AND companyId = ?',
+      whereArgs: [routeDate, routeId, companyId],
+    );
     return List.generate(maps.length, (i) {
       return RouteDetailsModel.fromJson(maps[i]);
     });
@@ -1078,13 +1205,17 @@ class LocalDbHelper {
 
   Future<bool> isEmptyCompany() async {
     final db = await database;
-    final result =
-        await db.rawQuery('SELECT COUNT(*) as count FROM company_master');
+    final result = await db.rawQuery(
+      'SELECT COUNT(*) as count FROM company_master',
+    );
     int count = Sqflite.firstIntValue(result) ?? 0;
     return count == 0;
   }
 
   Future<void> insertCompany(List<GetAllCompanyModel> companies) async {
+    for (final company in companies) {
+      _scope.checkCompany(company.companyId);
+    }
     final db = await database;
     await db.transaction((txn) async {
       for (final company in companies) {
@@ -1112,8 +1243,11 @@ class LocalDbHelper {
 
   Future<bool> clearReceiptsPayments(int partyId) async {
     final db = await database;
-    await db
-        .delete('cash_receipt', where: 'customerId = ?', whereArgs: [partyId]);
+    await db.delete(
+      'cash_receipt',
+      where: 'customerId = ?',
+      whereArgs: [partyId],
+    );
     return true;
   }
 
@@ -1124,6 +1258,9 @@ class LocalDbHelper {
   }
 
   Future<void> insertReceipts(List<CashReceiptModel> receipts) async {
+    for (final receipt in receipts) {
+      _scope.checkCompany(receipt.companyId);
+    }
     final db = await database;
     await db.transaction((txn) async {
       for (final receipt in receipts) {
@@ -1138,8 +1275,11 @@ class LocalDbHelper {
 
   Future<List<CashReceiptModel>> getCashReceipts(int partyId) async {
     final db = await database;
-    final List<Map<String, dynamic>> maps = await db
-        .query('cash_receipt', where: 'customerId = ?', whereArgs: [partyId]);
+    final List<Map<String, dynamic>> maps = await db.query(
+      'cash_receipt',
+      where: 'customerId = ?',
+      whereArgs: [partyId],
+    );
 
     return List.generate(maps.length, (i) {
       return CashReceiptModel.fromJson(maps[i]);
@@ -1168,23 +1308,34 @@ class LocalDbHelper {
   }
 
   Future<bool> clearInvoiceTablesByInvoiceNo(
-      String invoiceNo, int companyId) async {
+    String invoiceNo,
+    int companyId,
+  ) async {
+    _scope.checkCompany(companyId);
     final db = await database;
-    await db.delete('mobile_app_sales_invoice_master_dt',
-        where: 'invoiceNo = ? AND companyId = ?',
-        whereArgs: [invoiceNo, companyId]);
+    await db.delete(
+      'mobile_app_sales_invoice_master_dt',
+      where: 'invoiceNo = ? AND companyId = ?',
+      whereArgs: [invoiceNo, companyId],
+    );
 
-    await db.delete('mobile_app_sales_invoice_master',
-        where: 'invoiceNo = ? AND companyId = ?',
-        whereArgs: [invoiceNo, companyId]);
+    await db.delete(
+      'mobile_app_sales_invoice_master',
+      where: 'invoiceNo = ? AND companyId = ?',
+      whereArgs: [invoiceNo, companyId],
+    );
 
     return true;
   }
 
   Future<bool> clearInvoiceTablesAll(int companyId) async {
+    _scope.checkCompany(companyId);
     final db = await database;
-    await db.delete('mobile_app_sales_invoice_master_dt',
-        where: 'companyId = ?', whereArgs: [companyId]);
+    await db.delete(
+      'mobile_app_sales_invoice_master_dt',
+      where: 'companyId = ?',
+      whereArgs: [companyId],
+    );
 
     await db.delete(
       'mobile_app_sales_invoice_master',
@@ -1205,10 +1356,13 @@ class LocalDbHelper {
   }
 
   Future<bool> clearInvoiceTables(int partyId, int companyId) async {
+    _scope.checkCompany(companyId);
     final db = await database;
-    await db.delete('mobile_app_sales_invoice_master_dt',
-        where: 'clientId = ? AND companyId = ?',
-        whereArgs: [partyId, companyId]);
+    await db.delete(
+      'mobile_app_sales_invoice_master_dt',
+      where: 'clientId = ? AND companyId = ?',
+      whereArgs: [partyId, companyId],
+    );
 
     await db.delete(
       'mobile_app_sales_invoice_master',
@@ -1220,6 +1374,7 @@ class LocalDbHelper {
   }
 
   Future<bool> isEmptyInvoice(int? partyId, int? companyId) async {
+    _scope.checkCompany(companyId);
     final db = await database;
     final result = await db.rawQuery(
       'SELECT COUNT(*) as count FROM mobile_app_sales_invoice_master WHERE  clientId = ? and companyId = ?',
@@ -1230,10 +1385,18 @@ class LocalDbHelper {
   }
 
   Future<void> updateInvoices(
-      List<MobileAppSalesInvoiceMaster>? invoices,
-      List<MobileAppSalesInvoiceMasterDt>? invoicesDt,
-      int? clientId,
-      int companyId) async {
+    List<MobileAppSalesInvoiceMaster>? invoices,
+    List<MobileAppSalesInvoiceMasterDt>? invoicesDt,
+    int? clientId,
+    int companyId,
+  ) async {
+    for (final invoice in invoices ?? []) {
+      _scope.checkCompany(invoice.companyId);
+    }
+    for (final invoice in invoicesDt ?? []) {
+      _scope.checkCompany(invoice.companyId);
+    }
+    _scope.checkCompany(companyId);
     final db = await database;
 
     await db.transaction((txn) async {
@@ -1275,11 +1438,19 @@ class LocalDbHelper {
   }
 
   Future<void> updateInvoicesById(
-      List<MobileAppSalesInvoiceMaster>? invoices,
-      List<MobileAppSalesInvoiceMasterDt>? invoicesDt,
-      int? invoiceId,
-      int? clientId,
-      int companyId) async {
+    List<MobileAppSalesInvoiceMaster>? invoices,
+    List<MobileAppSalesInvoiceMasterDt>? invoicesDt,
+    int? invoiceId,
+    int? clientId,
+    int companyId,
+  ) async {
+    for (final invoice in invoices ?? []) {
+      _scope.checkCompany(invoice.companyId);
+    }
+    for (final invoice in invoicesDt ?? []) {
+      _scope.checkCompany(invoice.companyId);
+    }
+    _scope.checkCompany(companyId);
     final db = await database;
 
     await db.transaction((txn) async {
@@ -1320,8 +1491,16 @@ class LocalDbHelper {
     });
   }
 
-  Future<void> insertInvoices(List<MobileAppSalesInvoiceMaster>? invoices,
-      List<MobileAppSalesInvoiceMasterDt>? invoicesDt) async {
+  Future<void> insertInvoices(
+    List<MobileAppSalesInvoiceMaster>? invoices,
+    List<MobileAppSalesInvoiceMasterDt>? invoicesDt,
+  ) async {
+    for (final invoice in invoices ?? []) {
+      _scope.checkCompany(invoice.companyId);
+    }
+    for (final invoice in invoicesDt ?? []) {
+      _scope.checkCompany(invoice.companyId);
+    }
     final db = await database;
     await db.transaction((txn) async {
       final batch = txn.batch();
@@ -1358,16 +1537,21 @@ class LocalDbHelper {
   }
 
   Future<List<MobileAppSalesInvoiceMaster>> getAllInvoices(
-      int partyId, int vehicleId, int companyId) async {
+    int partyId,
+    int vehicleId,
+    int companyId,
+  ) async {
+    _scope.checkCompany(companyId);
     List<MobileAppSalesInvoiceMaster> invoices = [];
     final db = await database;
 
     if (vehicleId == 0) {
       final List<Map<String, dynamic>> invoiceRows = await db.query(
-          'mobile_app_sales_invoice_master',
-          where: 'clientId = ? AND companyId = ?',
-          whereArgs: [partyId, companyId],
-          orderBy: 'invoiceId DESC');
+        'mobile_app_sales_invoice_master',
+        where: 'clientId = ? AND companyId = ?',
+        whereArgs: [partyId, companyId],
+        orderBy: 'invoiceId DESC',
+      );
 
       for (var row in invoiceRows) {
         final detailRows = await db.query(
@@ -1382,54 +1566,58 @@ class LocalDbHelper {
           // final s = subInvoiceRows.first;
 
           final details = detailRows
-              .map((d) => MobileAppSalesInvoiceMasterDt(
-                    siNo: d['siNo'] as int,
-                    productId: d['productId'] as int,
-                    companyId: d['companyId'] as int,
-                    clientId: d['clientId'] as int,
-                    partNumber: d['partNumber']?.toString() ?? '',
-                    productName: d['productName']?.toString() ?? '',
-                    packingId: d['packingId'] as int,
-                    packingName: d['packingName']?.toString() ?? '',
-                    quantity: (d['quantity'] as num).toDouble(),
-                    foc: (d['foc'] as num).toDouble(),
-                    srtQty: (d['srtQty'] as num).toDouble(),
-                    totalQty: (d['totalQty'] as num).toDouble(),
-                    unitRate: (d['unitRate'] as num).toDouble(),
-                    totalRate: (d['totalRate'] as num).toDouble(),
-                    mobile: row['mobile']?.toString() ?? '',
-                    salesManName: row['salesManName']?.toString() ?? '',
-                    routeId: d['routeId'] as int,
-                    packQty: d['packQty'] as int,
-                    netRate: (d['netRate'] as num).toDouble(),
-                    gstPercentage:
-                        (d['gstPercentage'] as num?)?.toDouble() ?? 0.0,
-                    sgstPercentage:
-                        (d['sgstPercentage'] as num?)?.toDouble() ?? 0.0,
-                    cgstPercentage:
-                        (d['cgstPercentage'] as num?)?.toDouble() ?? 0.0,
-                    igstPercentage:
-                        (d['igstPercentage'] as num?)?.toDouble() ?? 0.0,
-                    cessPercentage:
-                        (d['cessPercentage'] as num?)?.toDouble() ?? 0.0,
-                    taxableAmount: (d['taxableAmount'] as num?)?.toDouble() ??
-                        (d['totalRate'] as num).toDouble(),
-                    sgstAmount: (d['sgstAmount'] as num?)?.toDouble() ?? 0.0,
-                    cgstAmount: (d['cgstAmount'] as num?)?.toDouble() ?? 0.0,
-                    igstAmount: (d['igstAmount'] as num?)?.toDouble() ?? 0.0,
-                    cessAmount: (d['cessAmount'] as num?)?.toDouble() ?? 0.0,
-                    netAmount: (d['netAmount'] as num?)?.toDouble() ??
-                        (d['totalRate'] as num).toDouble(),
-                    invoiceNo: row['invoiceNo']?.toString() ?? '',
-                    invoiceId: d['invoiceId'] as int,
-                    invoiceDate: d['invoiceDate']?.toString() ?? '',
-                    clientName: d['clientName']?.toString() ?? '',
-                    branchName: d['branchName']?.toString() ?? '',
-                    branchId: d['branchId'] as int,
-                    salesManId: d['salesManId'] as int,
-                    packingOrder: d['packingOrder'] as int,
-                    packMultiplyQty: d['packMultiplyQty'] as int,
-                  ))
+              .map(
+                (d) => MobileAppSalesInvoiceMasterDt(
+                  siNo: d['siNo'] as int,
+                  productId: d['productId'] as int,
+                  companyId: d['companyId'] as int,
+                  clientId: d['clientId'] as int,
+                  partNumber: d['partNumber']?.toString() ?? '',
+                  productName: d['productName']?.toString() ?? '',
+                  packingId: d['packingId'] as int,
+                  packingName: d['packingName']?.toString() ?? '',
+                  quantity: (d['quantity'] as num).toDouble(),
+                  foc: (d['foc'] as num).toDouble(),
+                  srtQty: (d['srtQty'] as num).toDouble(),
+                  totalQty: (d['totalQty'] as num).toDouble(),
+                  unitRate: (d['unitRate'] as num).toDouble(),
+                  totalRate: (d['totalRate'] as num).toDouble(),
+                  mobile: row['mobile']?.toString() ?? '',
+                  salesManName: row['salesManName']?.toString() ?? '',
+                  routeId: d['routeId'] as int,
+                  packQty: d['packQty'] as int,
+                  netRate: (d['netRate'] as num).toDouble(),
+                  gstPercentage:
+                      (d['gstPercentage'] as num?)?.toDouble() ?? 0.0,
+                  sgstPercentage:
+                      (d['sgstPercentage'] as num?)?.toDouble() ?? 0.0,
+                  cgstPercentage:
+                      (d['cgstPercentage'] as num?)?.toDouble() ?? 0.0,
+                  igstPercentage:
+                      (d['igstPercentage'] as num?)?.toDouble() ?? 0.0,
+                  cessPercentage:
+                      (d['cessPercentage'] as num?)?.toDouble() ?? 0.0,
+                  taxableAmount:
+                      (d['taxableAmount'] as num?)?.toDouble() ??
+                      (d['totalRate'] as num).toDouble(),
+                  sgstAmount: (d['sgstAmount'] as num?)?.toDouble() ?? 0.0,
+                  cgstAmount: (d['cgstAmount'] as num?)?.toDouble() ?? 0.0,
+                  igstAmount: (d['igstAmount'] as num?)?.toDouble() ?? 0.0,
+                  cessAmount: (d['cessAmount'] as num?)?.toDouble() ?? 0.0,
+                  netAmount:
+                      (d['netAmount'] as num?)?.toDouble() ??
+                      (d['totalRate'] as num).toDouble(),
+                  invoiceNo: row['invoiceNo']?.toString() ?? '',
+                  invoiceId: d['invoiceId'] as int,
+                  invoiceDate: d['invoiceDate']?.toString() ?? '',
+                  clientName: d['clientName']?.toString() ?? '',
+                  branchName: d['branchName']?.toString() ?? '',
+                  branchId: d['branchId'] as int,
+                  salesManId: d['salesManId'] as int,
+                  packingOrder: d['packingOrder'] as int,
+                  packMultiplyQty: d['packMultiplyQty'] as int,
+                ),
+              )
               .toList();
 
           mobileInvoice = MobileAppSalesInvoiceMaster(
@@ -1471,9 +1659,10 @@ class LocalDbHelper {
       }
     } else {
       final List<Map<String, dynamic>> invoiceRows = await db.query(
-          'mobile_app_sales_invoice_master',
-          where: 'clientId = ? AND branchId = ? AND companyId = ?',
-          whereArgs: [partyId, vehicleId, companyId]);
+        'mobile_app_sales_invoice_master',
+        where: 'clientId = ? AND branchId = ? AND companyId = ?',
+        whereArgs: [partyId, vehicleId, companyId],
+      );
 
       for (var row in invoiceRows) {
         final detailRows = await db.query(
@@ -1488,88 +1677,93 @@ class LocalDbHelper {
           // final s = subInvoiceRows.first;
 
           final details = detailRows
-              .map((d) => MobileAppSalesInvoiceMasterDt(
-                    siNo: d['siNo'] as int,
-                    productId: d['productId'] as int,
-                    companyId: d['companyId'] as int,
-                    clientId: d['clientId'] as int,
-                    partNumber: d['partNumber']?.toString() ?? '',
-                    productName: d['productName']?.toString() ?? '',
-                    packingId: d['packingId'] as int,
-                    packingName: d['packingName']?.toString() ?? '',
-                    quantity: (d['quantity'] as num).toDouble(),
-                    foc: (d['foc'] as num).toDouble(),
-                    srtQty: (d['srtQty'] as num).toDouble(),
-                    totalQty: (d['totalQty'] as num).toDouble(),
-                    unitRate: (d['unitRate'] as num).toDouble(),
-                    totalRate: (d['totalRate'] as num).toDouble(),
-                    mobile: row['mobile']?.toString() ?? '',
-                    salesManName: row['salesManName']?.toString() ?? '',
-                    routeId: d['routeId'] as int,
-                    packQty: d['packQty'] as int,
-                    netRate: (d['netRate'] as num).toDouble(),
-                    gstPercentage:
-                        (d['gstPercentage'] as num?)?.toDouble() ?? 0.0,
-                    sgstPercentage:
-                        (d['sgstPercentage'] as num?)?.toDouble() ?? 0.0,
-                    cgstPercentage:
-                        (d['cgstPercentage'] as num?)?.toDouble() ?? 0.0,
-                    igstPercentage:
-                        (d['igstPercentage'] as num?)?.toDouble() ?? 0.0,
-                    cessPercentage:
-                        (d['cessPercentage'] as num?)?.toDouble() ?? 0.0,
-                    taxableAmount: (d['taxableAmount'] as num?)?.toDouble() ??
-                        (d['totalRate'] as num).toDouble(),
-                    sgstAmount: (d['sgstAmount'] as num?)?.toDouble() ?? 0.0,
-                    cgstAmount: (d['cgstAmount'] as num?)?.toDouble() ?? 0.0,
-                    igstAmount: (d['igstAmount'] as num?)?.toDouble() ?? 0.0,
-                    cessAmount: (d['cessAmount'] as num?)?.toDouble() ?? 0.0,
-                    netAmount: (d['netAmount'] as num?)?.toDouble() ??
-                        (d['totalRate'] as num).toDouble(),
-                    invoiceNo: row['invoiceNo']?.toString() ?? '',
-                    invoiceId: d['invoiceId'] as int,
-                    invoiceDate: d['invoiceDate']?.toString() ?? '',
-                    clientName: d['clientName']?.toString() ?? '',
-                    branchName: d['branchName']?.toString() ?? '',
-                    branchId: d['branchId'] as int,
-                    salesManId: d['salesManId'] as int,
-                    packingOrder: d['packingOrder'] as int,
-                    packMultiplyQty: d['packMultiplyQty'] as int,
-                  ))
+              .map(
+                (d) => MobileAppSalesInvoiceMasterDt(
+                  siNo: d['siNo'] as int,
+                  productId: d['productId'] as int,
+                  companyId: d['companyId'] as int,
+                  clientId: d['clientId'] as int,
+                  partNumber: d['partNumber']?.toString() ?? '',
+                  productName: d['productName']?.toString() ?? '',
+                  packingId: d['packingId'] as int,
+                  packingName: d['packingName']?.toString() ?? '',
+                  quantity: (d['quantity'] as num).toDouble(),
+                  foc: (d['foc'] as num).toDouble(),
+                  srtQty: (d['srtQty'] as num).toDouble(),
+                  totalQty: (d['totalQty'] as num).toDouble(),
+                  unitRate: (d['unitRate'] as num).toDouble(),
+                  totalRate: (d['totalRate'] as num).toDouble(),
+                  mobile: row['mobile']?.toString() ?? '',
+                  salesManName: row['salesManName']?.toString() ?? '',
+                  routeId: d['routeId'] as int,
+                  packQty: d['packQty'] as int,
+                  netRate: (d['netRate'] as num).toDouble(),
+                  gstPercentage:
+                      (d['gstPercentage'] as num?)?.toDouble() ?? 0.0,
+                  sgstPercentage:
+                      (d['sgstPercentage'] as num?)?.toDouble() ?? 0.0,
+                  cgstPercentage:
+                      (d['cgstPercentage'] as num?)?.toDouble() ?? 0.0,
+                  igstPercentage:
+                      (d['igstPercentage'] as num?)?.toDouble() ?? 0.0,
+                  cessPercentage:
+                      (d['cessPercentage'] as num?)?.toDouble() ?? 0.0,
+                  taxableAmount:
+                      (d['taxableAmount'] as num?)?.toDouble() ??
+                      (d['totalRate'] as num).toDouble(),
+                  sgstAmount: (d['sgstAmount'] as num?)?.toDouble() ?? 0.0,
+                  cgstAmount: (d['cgstAmount'] as num?)?.toDouble() ?? 0.0,
+                  igstAmount: (d['igstAmount'] as num?)?.toDouble() ?? 0.0,
+                  cessAmount: (d['cessAmount'] as num?)?.toDouble() ?? 0.0,
+                  netAmount:
+                      (d['netAmount'] as num?)?.toDouble() ??
+                      (d['totalRate'] as num).toDouble(),
+                  invoiceNo: row['invoiceNo']?.toString() ?? '',
+                  invoiceId: d['invoiceId'] as int,
+                  invoiceDate: d['invoiceDate']?.toString() ?? '',
+                  clientName: d['clientName']?.toString() ?? '',
+                  branchName: d['branchName']?.toString() ?? '',
+                  branchId: d['branchId'] as int,
+                  salesManId: d['salesManId'] as int,
+                  packingOrder: d['packingOrder'] as int,
+                  packMultiplyQty: d['packMultiplyQty'] as int,
+                ),
+              )
               .toList();
 
           mobileInvoice = MobileAppSalesInvoiceMaster(
-              paidAmount: (row['paidAmount'] as num).toDouble(),
-              companyId: row['companyId'] as int,
-              invoiceId: row['invoiceId'] as int,
-              clientId: row['clientId'] as int,
-              clientName: row['clientName']?.toString() ?? '',
-              salesManId: row['driverId'] as int,
-              salesManName: row['driverName']?.toString() ?? '',
-              payType: row['payType']?.toString() ?? '',
-              invoiceNo: row['invoiceNo']?.toString() ?? '',
-              invoiceDate: row['invoiceDate']?.toString() ?? '',
-              routeId: row['routeId'] as int,
-              branchId: row['vehicleId'] as int,
-              branchName: row['vehicleNo']?.toString() ?? '',
-              invoiceType: row['invoiceType']?.toString() ?? 'SALES_INVOICE',
-              netTotal: (row['netTotal'] as num).toDouble(),
-              totalAmount: (row['total'] as num).toDouble(),
-              totalDiscountVal: (row['discountAmount'] as num).toDouble(),
-              totalDiscountPer: (row['totalDiscountPer'] as num).toDouble(),
-              details: details,
-              totalTaxableAmount: (row['totalTaxableAmount'] as num).toDouble(),
-              totalSgstAmount: (row['totalSgstAmount'] as num).toDouble(),
-              totalIgstAmount: (row['totalIgstAmount'] as num).toDouble(),
-              totalCgstAmount: (row['totalCgstAmount'] as num).toDouble(),
-              totalCessAmount: (row['totalCessAmount'] as num).toDouble(),
-              roundOf: (row['roundOf'] as num?)?.toDouble() ?? 0.0,
-              srtVoucherNo: row['srtVoucherNo']?.toString() ?? '',
-              receiptNo: row['receiptNo']?.toString() ?? '',
-              longitude: row['longitude']?.toString() ?? '',
-              latitude: row['latitude']?.toString() ?? '',
-              mobile: row['mobile']?.toString() ?? '',
-              uuid: row['uuid']?.toString() ?? '');
+            paidAmount: (row['paidAmount'] as num).toDouble(),
+            companyId: row['companyId'] as int,
+            invoiceId: row['invoiceId'] as int,
+            clientId: row['clientId'] as int,
+            clientName: row['clientName']?.toString() ?? '',
+            salesManId: row['driverId'] as int,
+            salesManName: row['driverName']?.toString() ?? '',
+            payType: row['payType']?.toString() ?? '',
+            invoiceNo: row['invoiceNo']?.toString() ?? '',
+            invoiceDate: row['invoiceDate']?.toString() ?? '',
+            routeId: row['routeId'] as int,
+            branchId: row['vehicleId'] as int,
+            branchName: row['vehicleNo']?.toString() ?? '',
+            invoiceType: row['invoiceType']?.toString() ?? 'SALES_INVOICE',
+            netTotal: (row['netTotal'] as num).toDouble(),
+            totalAmount: (row['total'] as num).toDouble(),
+            totalDiscountVal: (row['discountAmount'] as num).toDouble(),
+            totalDiscountPer: (row['totalDiscountPer'] as num).toDouble(),
+            details: details,
+            totalTaxableAmount: (row['totalTaxableAmount'] as num).toDouble(),
+            totalSgstAmount: (row['totalSgstAmount'] as num).toDouble(),
+            totalIgstAmount: (row['totalIgstAmount'] as num).toDouble(),
+            totalCgstAmount: (row['totalCgstAmount'] as num).toDouble(),
+            totalCessAmount: (row['totalCessAmount'] as num).toDouble(),
+            roundOf: (row['roundOf'] as num?)?.toDouble() ?? 0.0,
+            srtVoucherNo: row['srtVoucherNo']?.toString() ?? '',
+            receiptNo: row['receiptNo']?.toString() ?? '',
+            longitude: row['longitude']?.toString() ?? '',
+            latitude: row['latitude']?.toString() ?? '',
+            mobile: row['mobile']?.toString() ?? '',
+            uuid: row['uuid']?.toString() ?? '',
+          );
 
           invoices.add(mobileInvoice);
         }
@@ -1579,37 +1773,38 @@ class LocalDbHelper {
     var pendingOrder = await getPendingOrders();
     for (var row in pendingOrder) {
       var invoice = MobileAppSalesInvoiceMaster(
-          uuid: row.uuid,
-          paidAmount: row.paidAmount.toDouble(),
-          companyId: row.companyId,
-          invoiceId: row.invoiceId,
-          clientId: row.clientId,
-          clientName: row.clientName,
-          salesManId: row.driverId,
-          salesManName: row.driverName,
-          payType: row.payType,
-          invoiceNo: row.invoiceNo,
-          invoiceDate: row.invoiceDate,
-          routeId: row.routeId,
-          branchId: row.vehicleId,
-          branchName: row.vehicleNo,
-          invoiceType: row.invoiceType,
-          netTotal: row.netTotal,
-          totalAmount: row.total,
-          totalDiscountVal: row.discountAmount,
-          totalDiscountPer: row.discountPercentage,
-          details: [],
-          totalTaxableAmount: row.total,
-          totalSgstAmount: 0,
-          totalIgstAmount: 0,
-          totalCgstAmount: 0,
-          totalCessAmount: 0,
-          roundOf: row.roundOf,
-          srtVoucherNo: '',
-          receiptNo: '',
-          longitude: row.longitude.toString(),
-          latitude: row.latitude.toString(),
-          mobile: '');
+        uuid: row.uuid,
+        paidAmount: row.paidAmount.toDouble(),
+        companyId: row.companyId,
+        invoiceId: row.invoiceId,
+        clientId: row.clientId,
+        clientName: row.clientName,
+        salesManId: row.driverId,
+        salesManName: row.driverName,
+        payType: row.payType,
+        invoiceNo: row.invoiceNo,
+        invoiceDate: row.invoiceDate,
+        routeId: row.routeId,
+        branchId: row.vehicleId,
+        branchName: row.vehicleNo,
+        invoiceType: row.invoiceType,
+        netTotal: row.netTotal,
+        totalAmount: row.total,
+        totalDiscountVal: row.discountAmount,
+        totalDiscountPer: row.discountPercentage,
+        details: [],
+        totalTaxableAmount: row.total,
+        totalSgstAmount: 0,
+        totalIgstAmount: 0,
+        totalCgstAmount: 0,
+        totalCessAmount: 0,
+        roundOf: row.roundOf,
+        srtVoucherNo: '',
+        receiptNo: '',
+        longitude: row.longitude.toString(),
+        latitude: row.latitude.toString(),
+        mobile: '',
+      );
       invoices.add(invoice);
     }
     return invoices;
@@ -1620,7 +1815,8 @@ class LocalDbHelper {
   // ------------------------------- + ----
 
   Future<void> insertActiveClients(
-      List<ClientActiveInActiveModel> clients) async {
+    List<ClientActiveInActiveModel> clients,
+  ) async {
     final db = await database;
     await db.transaction((txn) async {
       final batch = txn.batch();
@@ -1638,7 +1834,8 @@ class LocalDbHelper {
   }
 
   Future<void> insertInActiveClients(
-      List<ClientActiveInActiveModel> clients) async {
+    List<ClientActiveInActiveModel> clients,
+  ) async {
     final db = await database;
     await db.transaction((txn) async {
       final batch = txn.batch();
@@ -1658,9 +1855,10 @@ class LocalDbHelper {
   Future<List<ClientActiveInActiveModel>> getActiveClients(int? routeId) async {
     final db = await database;
     final List<Map<String, dynamic>> maps = await db.query(
-        'clients_active_inactive',
-        where: 'routeId = ? AND clientType = ?',
-        whereArgs: [routeId, 'ACTIVE']);
+      'clients_active_inactive',
+      where: 'routeId = ? AND clientType = ?',
+      whereArgs: [routeId, 'ACTIVE'],
+    );
 
     return List.generate(maps.length, (i) {
       return ClientActiveInActiveModel.fromJson(maps[i]);
@@ -1668,12 +1866,14 @@ class LocalDbHelper {
   }
 
   Future<List<ClientActiveInActiveModel>> getInActiveClients(
-      int? routeId) async {
+    int? routeId,
+  ) async {
     final db = await database;
     final List<Map<String, dynamic>> maps = await db.query(
-        'clients_active_inactive',
-        where: 'routeId = ? AND clientType = ?',
-        whereArgs: [routeId, 'INACTIVE']);
+      'clients_active_inactive',
+      where: 'routeId = ? AND clientType = ?',
+      whereArgs: [routeId, 'INACTIVE'],
+    );
 
     return List.generate(maps.length, (i) {
       return ClientActiveInActiveModel.fromJson(maps[i]);
@@ -1725,10 +1925,7 @@ class LocalDbHelper {
 
   Future<void> clearActiveClient() async {
     final db = await database;
-    await db.delete(
-      'clients_active_inactive',
-      where: "clientType = 'ACTIVE'",
-    );
+    await db.delete('clients_active_inactive', where: "clientType = 'ACTIVE'");
   }
 
   Future<void> clearInActiveClient() async {
@@ -1744,6 +1941,9 @@ class LocalDbHelper {
   // -------------------------------
 
   Future<void> insertClients(List<ClientModel> clients) async {
+    for (final client in clients) {
+      _scope.checkCompany(client.companyId);
+    }
     final db = await database;
     final List<Map<String, dynamic>> existingRows = await db.query(
       'clients',
@@ -1797,12 +1997,7 @@ class LocalDbHelper {
       values['profilePicUrl'] = profilePicUrl.trim();
     }
 
-    await db.update(
-      'clients',
-      values,
-      where: 'id = ?',
-      whereArgs: [clientId],
-    );
+    await db.update('clients', values, where: 'id = ?', whereArgs: [clientId]);
   }
 
   Future<Map<int, String>> getClientLocalProfileImagePaths() async {
@@ -1810,8 +2005,7 @@ class LocalDbHelper {
     final List<Map<String, dynamic>> rows = await db.query(
       'clients',
       columns: ['id', 'localProfileImagePath'],
-      where:
-          'localProfileImagePath IS NOT NULL AND TRIM(localProfileImagePath) != ?',
+      where: 'localProfileImagePath IS NOT NULL AND TRIM(localProfileImagePath) != ?',
       whereArgs: [''],
     );
 
@@ -1829,16 +2023,16 @@ class LocalDbHelper {
   }
 
   Future<void> updateClients(List<ClientModel>? clients, int clientId) async {
+    if (clients == null) return;
+    for (final client in clients) {
+      _scope.checkCompany(client.companyId);
+    }
     final db = await database;
 
     await db.transaction((txn) async {
       final batch = txn.batch();
 
-      batch.delete(
-        'clients',
-        where: 'id = ?',
-        whereArgs: [clientId],
-      );
+      batch.delete('clients', where: 'id = ?', whereArgs: [clientId]);
 
       for (final client in clients ?? []) {
         batch.insert(
@@ -1853,10 +2047,13 @@ class LocalDbHelper {
   }
 
   Future<List<ClientModel>> getClients(int? routeId, int? companyId) async {
+    _scope.checkCompany(companyId);
     final db = await database;
-    final List<Map<String, dynamic>> maps = await db.query('clients',
-        where: 'routeId = ? AND companyId = ?',
-        whereArgs: [routeId, companyId]);
+    final List<Map<String, dynamic>> maps = await db.query(
+      'clients',
+      where: 'routeId = ? AND companyId = ?',
+      whereArgs: [routeId, companyId],
+    );
 
     return List.generate(maps.length, (i) {
       return ClientModel.fromJson(maps[i]);
@@ -1883,6 +2080,7 @@ class LocalDbHelper {
   }
 
   Future<bool> isEmptyClients(int? routeId, int? companyId) async {
+    _scope.checkCompany(companyId);
     final db = await database;
     final result = await db.rawQuery(
       'SELECT COUNT(*) as count FROM clients WHERE  routeId = ? and companyId = ?',
@@ -1921,8 +2119,9 @@ class LocalDbHelper {
 
   Future<bool> isEmptySalesTransactions() async {
     final db = await database;
-    final result =
-        await db.rawQuery('SELECT COUNT(*) as count FROM sales_transactions');
+    final result = await db.rawQuery(
+      'SELECT COUNT(*) as count FROM sales_transactions',
+    );
     int count = Sqflite.firstIntValue(result) ?? 0;
     return count == 0;
   }
@@ -1931,6 +2130,9 @@ class LocalDbHelper {
   // Product Stocks
   // -------------------------------
   Future<void> insertProductStocks(List<ProductStock>? stocks) async {
+    for (final stock in stocks ?? []) {
+      _scope.checkCompany(stock.companyId);
+    }
     final db = await database;
     await db.delete('product_stocks');
     for (final stock in stocks!) {
@@ -2019,7 +2221,8 @@ class LocalDbHelper {
   // Cash Credit Details
   // -------------------------------
   Future<void> insertCashCreditDetails(
-      List<CashCreditDetailsModel>? details) async {
+    List<CashCreditDetailsModel>? details,
+  ) async {
     final db = await database;
     await db.delete('cash_credit_details');
     for (final item in details!) {
@@ -2029,9 +2232,10 @@ class LocalDbHelper {
 
   Future<List<CashCreditDetailsModel>> getCashCreditDetails() async {
     final db = await database;
-    final maps = await db.query('cash_credit_details',
-        where:
-            '(debit IS NOT NULL AND credit IS NOT NULL AND debit <> credit)');
+    final maps = await db.query(
+      'cash_credit_details',
+      where: '(debit IS NOT NULL AND credit IS NOT NULL AND debit <> credit)',
+    );
     return maps.map((e) => CashCreditDetailsModel.fromJson(e)).toList();
   }
 
@@ -2042,12 +2246,14 @@ class LocalDbHelper {
 
   Future<void> updateClientSyncDateStamp(DateTime dateTime) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('clientSyncDate', dateTime.toString());
+    _scope.check();
+    await prefs.setString(_scope.key('clientSyncDate'), dateTime.toString());
     print("✅ Saved: route=$dateTime");
   }
 
   Future<String?> getClientSyncDateStamp() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('clientSyncDate');
+    _scope.check();
+    return prefs.getString(_scope.key('clientSyncDate'));
   }
 }

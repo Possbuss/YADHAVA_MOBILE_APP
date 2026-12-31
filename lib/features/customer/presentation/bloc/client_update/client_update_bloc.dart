@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_bloc.dart';
 import 'dart:developer';
 
 import 'package:Yadhava/core/util/local_db_helper.dart';
@@ -11,7 +12,7 @@ import '../../../domain/client_update_repo.dart';
 part 'client_update_event.dart';
 part 'client_update_state.dart';
 
-class ClientUpdateBloc extends Bloc<ClientUpdateEvent, ClientUpdateState> {
+class ClientUpdateBloc extends CompanyBloc<ClientUpdateEvent, ClientUpdateState> {
   late ClientModelResponse _clientModelResponse;
   final UpdateClientListRepo updateClientListRepo;
   ClientUpdateBloc(this.updateClientListRepo) : super(ClientUpdateInitial()) {

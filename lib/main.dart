@@ -1,3 +1,6 @@
+import 'core/data/auth_storage.dart';
+import 'core/data/company_session.dart';
+
 import 'package:Yadhava/features/customer/domain/last_invoice_repo.dart';
 import 'package:Yadhava/features/customer/presentation/bloc/last_invoice_bloc/lastinvoice_bloc.dart';
 import 'package:Yadhava/features/home/domain/cashcreditsummeryRepo.dart';
@@ -47,12 +50,26 @@ import 'features/splash/domain/repository.dart';
 import 'features/splash/presentation/bloc/splash_bloc.dart';
 import 'features/splash/presentation/splash.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await AuthStorage.restore();
   runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: CompanySession.uiEpoch,
+      builder: (context, epoch, child) => _SessionApp(key: ValueKey(epoch)),
+    );
+  }
+}
+
+class _SessionApp extends StatelessWidget {
+  const _SessionApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -99,14 +116,12 @@ class MyApp extends StatelessWidget {
             create: (context) => HomeBloc(context.read<HomeRepository>()),
           ),
           BlocProvider(
-            create: (context) => CashSummeryBloc(
-              context.read<CashCreditSummaryRepository>(),
-            ),
+            create: (context) =>
+                CashSummeryBloc(context.read<CashCreditSummaryRepository>()),
           ),
           BlocProvider(
-            create: (context) => CreditummeryBloc(
-              context.read<CashCreditSummaryRepository>(),
-            ),
+            create: (context) =>
+                CreditummeryBloc(context.read<CashCreditSummaryRepository>()),
           ),
           BlocProvider(
             create: (context) => CashCreditSummeryBloc(
@@ -115,8 +130,7 @@ class MyApp extends StatelessWidget {
           ),
           BlocProvider<SplashBloc>(
             lazy: true,
-            create: (context) =>
-                SplashBloc(context.read<GetCompanyListRepo>()),
+            create: (context) => SplashBloc(context.read<GetCompanyListRepo>()),
           ),
           BlocProvider<LastInvoiceBloc>(
             lazy: true,
@@ -132,8 +146,7 @@ class MyApp extends StatelessWidget {
           ),
           BlocProvider<VehicleBloc>(
             lazy: true,
-            create: (context) =>
-                VehicleBloc(context.read<VehicleRepository>()),
+            create: (context) => VehicleBloc(context.read<VehicleRepository>()),
           ),
           BlocProvider<RouteBloc>(
             create: (context) => RouteBloc(context.read<GetRouteRepo>()),
@@ -154,8 +167,7 @@ class MyApp extends StatelessWidget {
             create: (context) => InvoiceBloc(context.read<InvoiceRepo>()),
           ),
           BlocProvider<RouteDetailsBloc>(
-            create: (context) =>
-                RouteDetailsBloc(context.read<RouteRepo>()),
+            create: (context) => RouteDetailsBloc(context.read<RouteRepo>()),
           ),
           BlocProvider<StockListBloc>(
             lazy: true,
@@ -166,8 +178,7 @@ class MyApp extends StatelessWidget {
             create: (context) => AddItemBloc(context.read<OrderRepo>()),
           ),
           BlocProvider<TotalSalesBloc>(
-            create: (context) =>
-                TotalSalesBloc(context.read<Totalsalesrepo>()),
+            create: (context) => TotalSalesBloc(context.read<Totalsalesrepo>()),
           ),
         ],
         child: ScreenUtilInit(

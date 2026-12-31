@@ -1,3 +1,5 @@
+import 'package:Yadhava/core/data/company_session.dart';
+
 import '../../../core/constants/api_constants.dart';
 import '../../../core/util/api_query.dart';
 import '../../auth/data/login_model.dart';
@@ -10,11 +12,12 @@ class MobileAppUserProfileRepo {
     ApiQuery? apiQuery,
     GetLoginRepo? loginRepo,
     MobileAppUserProfileLocalDataSource? localDataSource,
-  })  : _apiQuery = apiQuery ?? ApiQuery(),
-        _loginRepo = loginRepo ?? GetLoginRepo(),
-        _localDataSource =
-            localDataSource ?? MobileAppUserProfileLocalDataSource();
+  }) : _apiQuery = apiQuery ?? ApiQuery(),
+       _loginRepo = loginRepo ?? GetLoginRepo(),
+       _localDataSource =
+           localDataSource ?? MobileAppUserProfileLocalDataSource();
 
+  final CompanySession _scope = CompanySession.require();
   final ApiQuery _apiQuery;
   final GetLoginRepo _loginRepo;
   final MobileAppUserProfileLocalDataSource _localDataSource;
@@ -38,34 +41,32 @@ class MobileAppUserProfileRepo {
       final dynamic data = response?.data;
       if (data is Map<String, dynamic>) {
         final MobileAppUserProfile remoteProfile =
-            MobileAppUserProfile.fromJson(
-          data,
-        ).copyWith(
-          userPassword: storedProfile?.userPassword ?? '',
-          localImagePath: storedProfile?.localImagePath ?? '',
-        );
+            MobileAppUserProfile.fromJson(data).copyWith(
+              userPassword: storedProfile?.userPassword ?? '',
+              localImagePath: storedProfile?.localImagePath ?? '',
+            );
 
         await storeProfile(remoteProfile);
         await updateStoredLoginProfile(remoteProfile);
         return remoteProfile;
       }
     } catch (_) {
+      _scope.check();
       if (storedProfile != null) {
         return storedProfile;
       }
     }
 
-    final MobileAppUserProfile fallbackProfile = MobileAppUserProfile.fromLogin(
-      loginModel,
-    ).copyWith(
-      localImagePath: storedProfile?.localImagePath ?? '',
-      employeeImage: storedProfile?.employeeImage ?? '',
-      mobile: storedProfile?.mobile ?? '',
-      phone: storedProfile?.phone ?? '',
-      emailId: storedProfile?.emailId ?? '',
-      address: storedProfile?.address ?? '',
-      userPassword: storedProfile?.userPassword ?? '',
-    );
+    final MobileAppUserProfile fallbackProfile =
+        MobileAppUserProfile.fromLogin(loginModel).copyWith(
+          localImagePath: storedProfile?.localImagePath ?? '',
+          employeeImage: storedProfile?.employeeImage ?? '',
+          mobile: storedProfile?.mobile ?? '',
+          phone: storedProfile?.phone ?? '',
+          emailId: storedProfile?.emailId ?? '',
+          address: storedProfile?.address ?? '',
+          userPassword: storedProfile?.userPassword ?? '',
+        );
     await storeProfile(fallbackProfile);
     return fallbackProfile;
   }
@@ -95,7 +96,8 @@ class MobileAppUserProfileRepo {
       final dynamic result = data['result'];
       if (result == false) {
         throw Exception(
-            (data['message'] ?? 'Failed to update profile.').toString());
+          (data['message'] ?? 'Failed to update profile.').toString(),
+        );
       }
     }
 

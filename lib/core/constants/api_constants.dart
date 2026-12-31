@@ -68,7 +68,7 @@ class ApiConstants {
   static const String deleteInvoice =
       "InventorySalceesInvoice/CreateMobileAppSalesInvoice";
   static const String deleteInvoiceByNo =
-      "InventorySalesInvoice/DeleteByNo?InvoiceNo=YDHSI25000002&CompanyId=1";
+      "InventorySalesInvoice/DeleteByNo?";
 
   static const String detaileRoute =
       "MobileAppSales/GetMobileAppSalesRouteHistoryDetails?";
@@ -129,7 +129,7 @@ class ApiConstants {
 // static const String deleteInvoice =
 //     "InventorySalesInvoice/DeleteById?InvoiceId=";
 // static const String deleteInvoiceByNo =
-//     "InventorySalesInvoice/DeleteByNo?InvoiceNo=YDHSI25000002&CompanyId=1";
+//     "InventorySalesInvoice/DeleteByNo?";
 // static const String detaileRoute =
 //     "MobileAppSales/GetMobileAppSalesRouteHistoryDetails?";
 //

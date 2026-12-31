@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_session.dart';
 import 'dart:io';
 
 import 'package:Yadhava/core/services/invoice_balance_service.dart';
@@ -246,8 +247,10 @@ class InvoicePrintHelper {
       ),
     );
 
+    final scope = CompanySession.require();
     final outputDir = await getTemporaryDirectory();
-    final file = File('${outputDir.path}/invoice_${invoice.invoiceNo}.pdf');
+    scope.check();
+    final file = File('${outputDir.path}/${scope.suffix}_invoice_${invoice.invoiceNo}.pdf');
     await file.writeAsBytes(await pdf.save());
     return file;
   }

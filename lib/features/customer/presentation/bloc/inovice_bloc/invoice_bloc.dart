@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_bloc.dart';
 import 'package:Yadhava/features/customer/model/mobile_app_sales_Invoice_all.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -7,7 +8,7 @@ import '../../../domain/invoice_repo.dart';
 part 'invoice_event.dart';
 part 'invoice_state.dart';
 
-class InvoiceBloc extends Bloc<InvoiceEvent, InvoiceState> {
+class InvoiceBloc extends CompanyBloc<InvoiceEvent, InvoiceState> {
   final InvoiceRepo invoiceRepo;
 
   InvoiceBloc(this.invoiceRepo) : super(InvoiceInitial()) {

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:Yadhava/core/util/local_db_helper.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -23,19 +22,8 @@ class SplashBloc extends Bloc<SplashEvent, SplashState> {
   ) async {
     emit(SplashLoading());
     try {
-
-
-      var db = LocalDbHelper();
-      if (await db.isEmptyCompany()){
-        final companies = await companyListRepo.getCompanyListRepo();
-        await companyListRepo.storeCompanyDetails(companies);
-        await db.insertCompany(companies);
-        emit(SplashLoaded(companies));
-      }
-      else{
-        final companies = await db.getAllCompany();
-        emit(SplashLoaded(companies));
-      }
+      final companies = await companyListRepo.refreshDirectory();
+      emit(SplashLoaded(companies));
     } catch (ex) {
       emit(SplashError('An error occurred: ${ex.toString()}'));
     }
