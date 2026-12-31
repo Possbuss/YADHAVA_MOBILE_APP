@@ -26,8 +26,8 @@
   route, vehicle and UUID all match) with line data in a destination transaction.
   Explicitly company/employee/user/route-tagged legacy cached invoices,
   receipts, clients and routes can move when origin matches; company-wide
-  catalogue items are scoped. Legacy untagged summary caches, image paths,
-  stale profile/quote preferences, other or ambiguous rows remain archived and
+  catalogue items are scoped. Attributable invoice and quotation drafts recover once for the recorded prior owner and matching customer/employee/vehicle scope; originals stay archived. Legacy untagged summary caches, image paths,
+  stale profile preferences, unverified quote drafts, other or ambiguous rows remain archived and
   are not read/synced as another user's data. Users should refresh derived
   summaries online. The generic upgrade recovery notice does not expose other
   companies' records. Do not uninstall/clear app data. Support can inspect a

@@ -24,9 +24,8 @@ jobs:
         with:
           flutter-version: '3.38.9'
           channel: stable
-      - run: flutter pub get
-      - name: Print resolved lockfile diff
-        run: git diff -- pubspec.lock
+      - run: flutter pub get --enforce-lockfile
+      - run: git diff --exit-code -- pubspec.lock
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
       - run: flutter build apk --debug

@@ -75,7 +75,10 @@ class _QuotationFormPageState extends State<QuotationFormPage> {
       customerId: draftCustomerId,
       invoiceId: widget.initialQuotation?.invoiceId ?? 0,
     );
-    final quotation = widget.initialQuotation ?? draft;
+    // A verified local draft has unsaved edits; never silently overwrite it with
+    // a server record merely because the edit screen loaded.
+    final quotation = draft ?? widget.initialQuotation;
+    if (!mounted) return;
 
     setState(() {
       _loginModel = login;

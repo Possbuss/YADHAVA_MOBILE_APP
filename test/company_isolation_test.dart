@@ -1,3 +1,7 @@
+import 'package:Yadhava/features/customer/data/local/sales_quotation_local_data_source.dart';
+import 'package:Yadhava/features/customer/data/sales_quotation_model.dart';
+import 'package:Yadhava/features/auth/data/refresh_model.dart';
+import 'package:Yadhava/core/data/company_bloc.dart';
 import 'package:Yadhava/features/splash/domain/repository.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -83,6 +87,19 @@ ProductMaster product(int company, String name) => ProductMaster.fromJson({
   'productId': 9,
   'productName': name,
 });
+
+class StaleProbeBloc extends CompanyBloc<int, int> {
+  StaleProbeBloc(this.started, this.gate) : super(0) {
+    on<int>((event, emit) async {
+      started.complete();
+      await gate.future;
+      final scope = CompanySession.require();
+      emit(scope.companyId);
+    });
+  }
+  final Completer<void> started;
+  final Completer<void> gate;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -339,6 +356,53 @@ void main() {
       ResponseBody.fromString('forbidden',403));
     await expectLater(repo.refreshDirectory(), throwsA(isA<DioException>()));
     expect(await repo.getDirectory(), isEmpty);
+  });
+
+  test('old refresh token and suspended bloc event cannot mutate the new session', () async {
+    await auth.clearSessionData();
+    final original = fixtureLogin(601, 4);
+    final next = fixtureLogin(602, 4);
+    // Current production JWT may omit company claim; identity still has to match.
+    CompanySession.validateToken(syntheticToken(4), 601, 4);
+    await auth.storeLogin(original);
+    final old = CompanySession.require();
+    final started = Completer<void>(), gate = Completer<void>();
+    final probe = StaleProbeBloc(started, gate);
+    probe.add(1);
+    await started.future;
+    await auth.clearSessionData();
+    await auth.storeLogin(next);
+    await expectLater(auth.replaceTokens(old, RefreshModel(
+      accessToken: syntheticToken(4, company:601), refreshToken:'old-test-only')),
+      throwsStateError);
+    gate.complete();
+    await probe.close();
+    expect(probe.state,0);
+    final active = await auth.getLogin();
+    expect(active!.companyId,602);
+    expect(active.tokken,next.tokken);
+  });
+
+  test('old quotation draft recovered only by matching original owner and assignment', () async {
+    await auth.clearSessionData();
+    final raw = jsonEncode(SalesQuotation.fromJson({
+      'CompanyId':701, 'CustomerAccountId':42, 'InvoiceId':1,
+      'SalesManId':7, 'BranchId':4, 'Remarks':'Legacy draft'
+    }).toJson());
+    SharedPreferences.setMockInitialValues({
+      'legacy_company_scope': jsonEncode({'companyId':701,'userId':9,'employeeId':7,'vehicleId':4}),
+      'sales_quotation_draft_701_42_1': raw,
+    });
+    await auth.storeLogin(fixtureLogin(701,8));
+    final other = SalesQuotationLocalDataSource();
+    expect(await other.getDraft(companyId:701,customerId:42,invoiceId:1), isNull);
+    await auth.clearSessionData();
+    await auth.storeLogin(fixtureLogin(701,9));
+    final store = SalesQuotationLocalDataSource();
+    expect((await store.getDraft(companyId:701,customerId:42,invoiceId:1))!.remarks,'Legacy draft');
+    await store.clearDraft(companyId:701,customerId:42,invoiceId:1);
+    expect(await store.getDraft(companyId:701,customerId:42,invoiceId:1),isNull);
+    expect((await SharedPreferences.getInstance()).getString('sales_quotation_draft_701_42_1'),raw);
   });
 
 }
