@@ -1,3 +1,4 @@
+import 'package:Yadhava/features/splash/domain/repository.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -322,4 +323,22 @@ void main() {
       expect(CompanySession.active!.companyId, 502);
     },
   );
+  test('authoritative empty directory supersedes stale companies; denial is not offline', () async {
+    await auth.clearSessionData();
+    SharedPreferences.setMockInitialValues({
+      'GET_ALL_COMPANY_RESPONSE': jsonEncode([{'companyId': 9, 'companyName': 'Legacy disabled'}]),
+    });
+    final repo = GetCompanyListRepo();
+    ApiClient().dio.httpClientAdapter = SyntheticAdapter((_) async => jsonBody([]));
+    expect(await repo.refreshDirectory(), isEmpty);
+    expect(await repo.getDirectory(), isEmpty);
+    ApiClient().dio.httpClientAdapter = SyntheticAdapter((options) async =>
+      throw DioException(requestOptions: options, type: DioExceptionType.connectionError));
+    expect(await repo.refreshDirectory(), isEmpty);
+    ApiClient().dio.httpClientAdapter = SyntheticAdapter((_) async =>
+      ResponseBody.fromString('forbidden',403));
+    await expectLater(repo.refreshDirectory(), throwsA(isA<DioException>()));
+    expect(await repo.getDirectory(), isEmpty);
+  });
+
 }

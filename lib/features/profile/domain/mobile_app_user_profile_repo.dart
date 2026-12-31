@@ -40,8 +40,12 @@ class MobileAppUserProfileRepo {
 
       final dynamic data = response?.data;
       if (data is Map<String, dynamic>) {
+        final parsed = MobileAppUserProfile.fromJson(data);
+        _scope.checkCompany(parsed.companyId);
+        if (parsed.userId != null && parsed.userId != _scope.userId ||
+            parsed.employeeId != _scope.employeeId) throw StateError('Unexpected profile identity.');
         final MobileAppUserProfile remoteProfile =
-            MobileAppUserProfile.fromJson(data).copyWith(
+            parsed.copyWith(userId: loginModel.userId,
               userPassword: storedProfile?.userPassword ?? '',
               localImagePath: storedProfile?.localImagePath ?? '',
             );

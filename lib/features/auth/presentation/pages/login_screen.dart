@@ -29,6 +29,7 @@ class _LoginScreenState extends State<LoginScreen> {
   String deviceId = "Fetching...";
   List<GetAllCompanyModel> _companies = const [];
   int? _selectedCompanyId;
+  bool _loadingCompanies = false;
   TextEditingController usernameController = TextEditingController();
   TextEditingController passwordController = TextEditingController();
   final GetLoginRepo loginRepo = GetLoginRepo();
@@ -45,6 +46,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _loadCompanies() async {
+    if (_loadingCompanies) return;
+    _loadingCompanies = true;
     List<GetAllCompanyModel> companies;
     try {
       companies = await GetCompanyListRepo().refreshDirectory();
@@ -60,6 +63,8 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       );
       return;
+    } finally {
+      _loadingCompanies = false;
     }
     if (!mounted) return;
     setState(() {

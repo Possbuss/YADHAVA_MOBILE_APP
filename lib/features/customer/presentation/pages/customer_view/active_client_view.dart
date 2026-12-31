@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -17,6 +18,7 @@ class ActiveClientListScreen extends StatefulWidget {
 }
 
 class _ActiveClientListScreenState extends State<ActiveClientListScreen> {
+  final CompanySession _companyScope = CompanySession.require();
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
 
@@ -49,9 +51,10 @@ class _ActiveClientListScreenState extends State<ActiveClientListScreen> {
       return;
     }
 
-    final login = await GetLoginRepo().getUserLoginResponse();
-    final savedClient = await LocalDbHelper().getClientById(clientId);
-    if (!mounted || login == null) return;
+    if (!_companyScope.isCurrent) return;
+    final login = await _companyScope.run(() => GetLoginRepo().getUserLoginResponse());
+    final savedClient = await _companyScope.run(() => LocalDbHelper().getClientById(clientId));
+    if (!mounted || login == null || !_companyScope.isCurrent) return;
 
     final invoiceClient = savedClient ??
         ClientModel(

@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_session.dart';
 import 'package:Yadhava/features/splash/domain/repository.dart';
 
 //import 'dart:ffi';
@@ -52,6 +53,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final CompanySession _companyScope = CompanySession.require();
   String userName = "";
   String companyName = '';
   int vehicleId = 0;
@@ -97,7 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadClientCounts() async {
-    final db = LocalDbHelper();
+    final db = _companyScope.run(() => LocalDbHelper());
     final active = await db.countActiveClients(routeId);
     final inactive = await db.countInActiveClients(routeId);
     if (!mounted) return;
@@ -108,18 +110,19 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<bool> getLoginResponse() async {
-    LoginModel? response = await loginRepo.getUserLoginResponse();
+    LoginModel? response = await _companyScope.run(() => loginRepo.getUserLoginResponse());
     if (response == null) {
       return false;
     }
     if (!mounted) {
       return false;
     }
-    final repository = GetCompanyListRepo();
+    _companyScope.check();
+    final repository = _companyScope.run(() => GetCompanyListRepo());
     try {
       await repository.refreshCompanyDetails(response.companyId);
     } catch (_) {}
-    final companies = await repository.getStoredCompanyDetails();
+    final companies = await _companyScope.run(() => repository.getStoredCompanyDetails());
     if (!mounted) return false;
     final selectedCompany = companies.where(
       (company) => company.companyId == response.companyId,

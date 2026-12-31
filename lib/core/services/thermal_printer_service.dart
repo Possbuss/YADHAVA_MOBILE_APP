@@ -1,3 +1,4 @@
+import '../data/company_session.dart';
 import 'dart:io';
 
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
@@ -79,13 +80,19 @@ class ThermalPrinterService {
   Future<void> disconnect() async => PrintBluetoothThermal.disconnect;
 
   Future<void> printSalesInvoice(MobileAppSalesInvoiceMaster invoice) async {
-    final bytes = await _invoiceTicket(invoice);
-    await _print(bytes);
+    final scope = CompanySession.require();
+    scope.checkCompany(invoice.companyId);
+    final bytes = await scope.run(() => _invoiceTicket(invoice));
+    scope.check();
+    await scope.run(() => _print(bytes));
   }
 
   Future<void> printCashReceipt(CashReceiptModel receipt) async {
-    final bytes = await _cashReceiptTicket(receipt);
-    await _print(bytes);
+    final scope = CompanySession.require();
+    scope.checkCompany(receipt.companyId);
+    final bytes = await scope.run(() => _cashReceiptTicket(receipt));
+    scope.check();
+    await scope.run(() => _print(bytes));
   }
 
   Future<List<int>> _cashReceiptTicket(CashReceiptModel receipt) async {
@@ -190,6 +197,7 @@ class ThermalPrinterService {
     var connected = await PrintBluetoothThermal.connectionStatus;
     if (!connected) connected = await connect(printer, save: false);
     if (!connected) throw StateError('Unable to connect to ${printer.name}.');
+    CompanySession.captured?.check();
     if (!await PrintBluetoothThermal.writeBytes(bytes)) {
       throw StateError('The printer did not accept the print job.');
     }

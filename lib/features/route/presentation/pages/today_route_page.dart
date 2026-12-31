@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_session.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -15,6 +16,7 @@ class TodayRoutePage extends StatefulWidget {
 }
 
 class _TodayRoutePageState extends State<TodayRoutePage> {
+  final CompanySession _companyScope = CompanySession.require();
   List<RouteMapClientModel> _clients = [];
   bool _loading = true;
   String _routeName = '';
@@ -26,18 +28,20 @@ class _TodayRoutePageState extends State<TodayRoutePage> {
   }
 
   Future<void> _refresh() async {
+    if (!_companyScope.isCurrent) return;
     if (mounted) setState(() => _loading = true);
     try {
-      final login = await GetLoginRepo().getUserLoginResponse();
+      final login = await _companyScope.run(() => GetLoginRepo().getUserLoginResponse());
+      if (!_companyScope.isCurrent) return;
       if (login == null) throw StateError('No signed-in user');
       _routeName = login.routeName;
       List<RouteMapClientModel> clients = [];
       try {
-        final response = await GetClientListRepo().getTodayRouteStatus(
+        final response = await _companyScope.run(() => GetClientListRepo().getTodayRouteStatus(
           login.companyId,
           login.routeId,
           DateTime.now(),
-        );
+        ));
         final data = response?.data;
         if (response?.statusCode == 200 && data is List) {
           clients = data
@@ -50,7 +54,7 @@ class _TodayRoutePageState extends State<TodayRoutePage> {
       }
       if (clients.isEmpty) {
         final cached =
-            await LocalDbHelper().getClients(login.routeId, login.companyId);
+            await _companyScope.run(() => LocalDbHelper().getClients(login.routeId, login.companyId));
         clients = cached
             .where((client) => client.id != null)
             .map((client) => RouteMapClientModel(
@@ -68,6 +72,8 @@ class _TodayRoutePageState extends State<TodayRoutePage> {
       }
       clients.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
       if (mounted) setState(() => _clients = clients);
+    } catch (_) {
+      // Old company response discarded; current screen will retry.
     } finally {
       if (mounted) setState(() => _loading = false);
     }

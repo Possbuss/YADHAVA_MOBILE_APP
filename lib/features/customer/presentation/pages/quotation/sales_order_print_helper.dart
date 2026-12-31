@@ -15,10 +15,14 @@ class SalesOrderPrintHelper {
     required SalesQuotation quotation,
     required LoginModel loginModel,
   }) async {
-    final file = await _generateSalesOrderPdf(
+    final scope = CompanySession.require();
+    scope.checkCompany(quotation.companyId);
+    if (scope.userId != loginModel.userId || scope.companyId != loginModel.companyId) throw StateError('Quotation session changed.');
+    final file = await scope.run(() => _generateSalesOrderPdf(
       quotation: quotation,
       loginModel: loginModel,
-    );
+    ));
+    scope.check();
     await OpenFile.open(file.path);
   }
 

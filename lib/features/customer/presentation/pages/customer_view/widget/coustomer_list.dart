@@ -505,6 +505,7 @@ class CustomerCardList extends StatefulWidget {
 }
 
 class _CustomerCardListState extends State<CustomerCardList> {
+  final CompanySession _companyScope = CompanySession.require();
   final ImagePicker _imagePicker = ImagePicker();
   final ClientProfilePictureRepo _clientProfilePictureRepo =
       ClientProfilePictureRepo();
@@ -807,7 +808,8 @@ class _CustomerCardListState extends State<CustomerCardList> {
     required int clientId,
     required XFile file,
   }) async {
-    final scope = CompanySession.require();
+    final scope = _companyScope;
+    scope.check();
     final Directory appDirectory = await getApplicationDocumentsDirectory();
     scope.check();
     final Directory profileDirectory = Directory(
@@ -827,9 +829,11 @@ class _CustomerCardListState extends State<CustomerCardList> {
     final File targetFile = File(targetPath);
 
     if (await targetFile.exists()) {
+      scope.check();
       await targetFile.delete();
     }
 
+    scope.check();
     await File(file.path).copy(targetPath);
     return targetPath;
   }

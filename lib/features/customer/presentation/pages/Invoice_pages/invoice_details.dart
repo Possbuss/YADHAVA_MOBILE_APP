@@ -53,6 +53,7 @@ class InvoiceDetailsPage extends StatefulWidget {
 }
 
 class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
+  final CompanySession _companyScope = CompanySession.require();
   TextEditingController discountAmount = TextEditingController(text: '0');
   TextEditingController discountPercentage = TextEditingController();
   TextEditingController paidAmount = TextEditingController();
@@ -467,6 +468,7 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
   }
 
   Future<File> generateInvoicePdf(BuildContext context) async {
+    _companyScope.checkCompany(widget.invoiceModel.companyId);
     final pdf = pw.Document();
 
     // Example data access, replace with your actual data sources
@@ -868,7 +870,8 @@ class _InvoiceDetailsPageState extends State<InvoiceDetailsPage> {
       ),
     );
 
-    final scope = CompanySession.require();
+    final scope = _companyScope;
+    scope.check();
     final outputDir = await getTemporaryDirectory();
     scope.check();
     final file = File('${outputDir.path}/${scope.suffix}_invoice_${invoice.invoiceNo}.pdf');

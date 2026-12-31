@@ -1,3 +1,4 @@
+import '../data/company_session.dart';
 import '../util/local_db_helper.dart';
 import '../../features/customer/data/client_model.dart';
 import '../../features/customer/domain/client_repo.dart';
@@ -17,6 +18,9 @@ class InvoiceBalanceService {
   static Future<InvoiceBalance> forInvoice(
     MobileAppSalesInvoiceMaster invoice,
   ) async {
+    final scope = CompanySession.require();
+    scope.checkCompany(invoice.companyId);
+    final db = scope.run(() => LocalDbHelper());
     try {
       final response = await GetClientListRepo().getClientListAllRepo(
         invoice.companyId,
@@ -43,8 +47,8 @@ class InvoiceBalanceService {
       // Use the last locally saved balance if the live request is unavailable.
     }
 
-    final cachedCustomer =
-        await LocalDbHelper().getClientById(invoice.clientId);
+    scope.check();
+    final cachedCustomer = await db.getClientById(invoice.clientId);
     return InvoiceBalance(
       label: 'Previous Balance',
       amount: cachedCustomer?.amount ?? 0,

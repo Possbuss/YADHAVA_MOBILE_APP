@@ -1,3 +1,4 @@
+import 'package:Yadhava/core/data/company_session.dart';
 import 'dart:io';
 
 import 'package:Yadhava/core/widget/custom_appbar.dart';
@@ -33,6 +34,7 @@ class CustomerStatement extends StatefulWidget {
 }
 
 class _CustomerStatementState extends State<CustomerStatement> {
+  final CompanySession _companyScope = CompanySession.require();
   final VoucherRepo _voucherRepo = VoucherRepo();
   List<Voucher> _vouchers = [];
   double totalDebit = 0;
@@ -46,8 +48,10 @@ class _CustomerStatementState extends State<CustomerStatement> {
 
   Future<void> fetchVouchers() async {
     try {
+      _companyScope.checkCompany(int.tryParse(widget.companyId.toString()));
       List<Voucher> vouchers = await _voucherRepo.getInvoices(
           widget.acId, widget.fromdate, widget.enddate, widget.companyId);
+      if (!mounted || !_companyScope.isCurrent) return;
       setState(() {
         _vouchers = List.from(vouchers);
       });
@@ -921,6 +925,7 @@ class _CustomerStatementState extends State<CustomerStatement> {
     required String name,
     required pw.Document pdf,
   }) async {
+    _companyScope.checkCompany(int.tryParse(widget.companyId.toString()));
     Directory? directory;
     if (Platform.isAndroid) {
       directory = await getExternalStorageDirectory();
@@ -932,13 +937,15 @@ class _CustomerStatementState extends State<CustomerStatement> {
       throw Exception("Failed to get storage directory.");
     }
 
-    final file = File("${directory.path}/$name.pdf");
+    _companyScope.check();
+    final file = File("${directory.path}/${_companyScope.suffix}_$name.pdf");
     await file.writeAsBytes(await pdf.save());
     debugPrint("PDF saved at: ${file.path}");
     return file;
   }
 
   Future<void> openPdf(File file) async {
+    _companyScope.check();
     if (!file.existsSync()) {
       debugPrint("File does not exist at path: ${file.path}");
       return;

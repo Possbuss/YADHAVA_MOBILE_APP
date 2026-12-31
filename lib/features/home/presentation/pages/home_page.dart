@@ -98,8 +98,8 @@ class _HomePageState extends State<HomePage> {
   Future<void> _offerInvoiceDraft() async {
     final draftStore = InvoiceDraftLocalDataSource();
     final draft = await draftStore.load();
-    final login = await GetLoginRepo().getUserLoginResponse();
-    if (!mounted || draft == null || login == null) {
+    final login = await _scope.run(() => GetLoginRepo().getUserLoginResponse());
+    if (!mounted || !_scope.isCurrent || draft == null || login == null) {
       return;
     }
 
@@ -159,8 +159,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _startNewInvoice() async {
-    final login = await GetLoginRepo().getUserLoginResponse();
-    if (!mounted || login == null) return;
+    final login = await _scope.run(() => GetLoginRepo().getUserLoginResponse());
+    if (!mounted || !_scope.isCurrent || login == null) return;
     final customers = await LocalDbHelper().getClients(
       login.routeId,
       login.companyId,

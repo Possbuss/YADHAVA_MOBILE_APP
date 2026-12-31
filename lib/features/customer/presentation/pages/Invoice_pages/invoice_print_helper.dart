@@ -13,7 +13,10 @@ import 'package:pdf/widgets.dart' as pw;
 
 class InvoicePrintHelper {
   static Future<void> printInvoice(MobileAppSalesInvoiceMaster invoice) async {
-    final file = await _generateInvoicePdf(invoice);
+    final scope = CompanySession.require();
+    scope.checkCompany(invoice.companyId);
+    final file = await scope.run(() => _generateInvoicePdf(invoice));
+    scope.check();
     await OpenFile.open(file.path);
   }
 

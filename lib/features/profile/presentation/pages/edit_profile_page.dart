@@ -23,6 +23,7 @@ class EditProfilePage extends StatefulWidget {
 }
 
 class _EditProfilePageState extends State<EditProfilePage> {
+  final CompanySession _companyScope = CompanySession.require();
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final MobileAppUserProfileRepo _profileRepo = MobileAppUserProfileRepo();
   final ImagePicker _imagePicker = ImagePicker();
@@ -383,7 +384,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
   }
 
   Future<String> _saveProfileImageLocally(XFile file) async {
-    final scope = CompanySession.require();
+    final scope = _companyScope;
+    scope.check();
     final Directory appDirectory = await getApplicationDocumentsDirectory();
     scope.check();
     final Directory profileDirectory = Directory(
@@ -404,9 +406,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final File targetFile = File(targetPath);
 
     if (await targetFile.exists()) {
+      scope.check();
       await targetFile.delete();
     }
 
+    scope.check();
     await File(file.path).copy(targetPath);
     return targetPath;
   }

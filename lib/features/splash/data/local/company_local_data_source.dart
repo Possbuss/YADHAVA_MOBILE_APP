@@ -34,15 +34,11 @@ class CompanyLocalDataSource {
     final raw = prefs.getString(_directoryKey) ?? prefs.getString(_legacyKey);
     if (raw == null) return [];
     try {
-      return (jsonDecode(raw) as List)
-          .whereType<Map>()
-          .map(
-            (m) => directoryEntry(
-              GetAllCompanyModel.fromJson(Map<String, dynamic>.from(m)),
-            ),
-          )
-          .where((c) => c.companyId > 0)
-          .toList();
+      final decoded = (jsonDecode(raw) as List).whereType<Map>()
+          .map((m) => directoryEntry(GetAllCompanyModel.fromJson(Map<String,dynamic>.from(m))));
+      return <int, GetAllCompanyModel>{
+        for (final c in decoded) if (c.companyId > 0) c.companyId: c,
+      }.values.toList();
     } catch (_) {
       return [];
     }
@@ -76,6 +72,21 @@ class CompanyLocalDataSource {
         if (company.companyId == scope.companyId) return [company];
       } catch (_) {}
     }
+    try {
+      final owner = jsonDecode(prefs.getString('legacy_company_scope') ?? '{}') as Map;
+      final old = prefs.getString(_legacyKey);
+      if (old != null && owner['companyId'] == scope.companyId &&
+          owner['userId'] == scope.userId && owner['employeeId'] == scope.employeeId) {
+        final matches = (jsonDecode(old) as List).whereType<Map>()
+            .map((m) => GetAllCompanyModel.fromJson(Map<String,dynamic>.from(m)))
+            .where((c) => c.companyId == scope.companyId).toList();
+        if (matches.length == 1) {
+          scope.check();
+          await storeAuthenticatedCompany(matches.single, scope);
+          return matches;
+        }
+      }
+    } catch (_) { scope.check(); }
     final directory = await getDirectory();
     scope.check();
     return directory

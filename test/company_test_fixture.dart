@@ -5,7 +5,7 @@ import 'package:Yadhava/features/auth/data/login_model.dart';
 String syntheticToken(int user, {int? company}) {
   final encode = (Object value) =>
       base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
-  return '${encode({'alg': 'HS256'})}.${encode({'nameid': '$user', if (company != null) 'companyId': company, 'exp': DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000})}.synthetic';
+  return '${encode({'alg': 'HS256'})}.${encode({'nameid': '$user', if (company != null) 'companyId': company, 'exp': DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000})}.c3ludGhldGlj';
 }
 
 LoginModel fixtureLogin(
